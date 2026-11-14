@@ -146,7 +146,7 @@ CONFIRM_REPLACE_LIVE=yes BACKUP_PASSPHRASE_FILE=/etc/loan/backup.pass \
 
 ## 7. Scheduler (งานตามเวลา)
 
-- ทำงานในโปรเซส `api` เดียวกัน (`SCHEDULER_ENABLED=true` ตั้งไว้ใน compose) เวลา Asia/Bangkok: คิดค่าปรับ 00:05, แจ้งเตือนครบกำหนดวันนี้ 09:00, แจ้งเลยกำหนด 17:00
+- ทำงานในโปรเซส `api` เดียวกัน (`SCHEDULER_ENABLED=true` ตั้งไว้ใน compose) เวลา Asia/Bangkok: คิดค่าปรับ 17:00 (ปรับได้ด้วย env `LATE_FEE_RUN_AT`), แจ้งเตือนครบกำหนดวันนี้ 09:00, แจ้งเลยกำหนด 17:00
 - **ต้องมี `api` ตัวเดียวเท่านั้น** ห้ามใช้ `--scale api=2` ถ้าวันหนึ่งต้องรันหลายเครื่อง ให้ตั้ง `SCHEDULER_ENABLED=false` ทุกเครื่องยกเว้นหนึ่งเครื่อง (ระบบมี advisory lock กันงานซ้ำเป็นด่านสุดท้าย แต่อย่าพึ่งมัน)
 - เมื่อ api เริ่มทำงาน จะตามเก็บงานที่ตกหล่นเอง (เห็นใน log: `late-fee: checked …`, `notify-due-today: …`) — เครื่องดับข้ามคืนไม่ทำให้ค่าปรับขาด
 - ตรวจ: `compose logs --since 24h api | grep -E "job .* finished|failed"`

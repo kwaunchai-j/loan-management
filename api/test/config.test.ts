@@ -27,6 +27,14 @@ describe("loadConfig (environment validation)", () => {
     });
     expect(c.SCHEDULER_ENABLED).toBeUndefined();
     expect(c.LINE_CHANNEL_ACCESS_TOKEN).toBeUndefined();
+    expect(c.LATE_FEE_RUN_AT).toBe("17:00");
+  });
+
+  it("lets LATE_FEE_RUN_AT be adjusted, and rejects anything that is not HH:MM", () => {
+    expect(loadConfig(withEnv({ LATE_FEE_RUN_AT: "06:30" })).LATE_FEE_RUN_AT).toBe("06:30");
+    for (const bad of ["5pm", "24:00", "17:60", "7:00"]) {
+      expect(() => loadConfig(withEnv({ LATE_FEE_RUN_AT: bad }))).toThrow(/Invalid environment/);
+    }
   });
 
   it("turns numeric text into numbers", () => {

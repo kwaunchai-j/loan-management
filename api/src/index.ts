@@ -14,6 +14,6 @@ app.listen(config.PORT, () => {
 
 // Exactly one process may run the scheduler (see SCHEDULER_ENABLED).
 if (config.SCHEDULER_ENABLED ?? config.NODE_ENV === "production") {
-  new Scheduler({ prisma, jobs: [lateFeeJob(prisma), ...notificationJobs(prisma, notifier)] }).start();
+  new Scheduler({ prisma, jobs: [lateFeeJob(prisma, config.LATE_FEE_RUN_AT),...notificationJobs(prisma, notifier)] }).start();
   console.log("scheduler started");
 }

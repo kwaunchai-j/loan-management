@@ -35,6 +35,12 @@ const envSchema = z.object({
     .enum(["true", "false"])
     .optional()
     .transform((v) => (v === undefined ? undefined : v === "true")),
+  // Time of day (HH:MM, Asia/Bangkok) the scheduler runs the late-fee job. On Vercel the time lives in
+  // api/vercel.json instead (cron there is UTC: 17:00 Bangkok = "0 10 * * *").
+  LATE_FEE_RUN_AT: z
+    .string()
+    .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "LATE_FEE_RUN_AT must be HH:MM (24-hour), e.g. 17:00")
+    .default("17:00"),
   // Where slips and staged import files are kept: "disk" (a folder, the default) or "blob" (a PRIVATE
   // Vercel Blob store: on Vercel the disk of a function is read-only and lost between calls).
   STORAGE_BACKEND: z.enum(["disk", "blob"]).default("disk"),

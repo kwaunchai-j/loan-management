@@ -181,10 +181,11 @@ describe("Scheduler.start / stop (timers)", () => {
 });
 
 describe("the jobs the server registers", () => {
-  it("late-fee: 00:05 every night and also at start-up, and its run() works through runLateFeeJob", async () => {
+  it("late-fee: 17:00 every day by default (adjustable) and also at start-up, and its run() works through runLateFeeJob", async () => {
     const findMany = vi.fn(async () => []);
     const job = lateFeeJob({ contract: { findMany } } as unknown as Db);
-    expect(job).toMatchObject({ name: "late-fee", at: "00:05", runOnStart: true });
+    expect(job).toMatchObject({ name: "late-fee", at: "17:00", runOnStart: true });
+    expect(lateFeeJob({ contract: { findMany } } as unknown as Db, "06:30").at).toBe("06:30");
     const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
     await job.run({ now: new Date("2026-10-30T03:00:00Z") });
     expect(findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { status: "ACTIVE", dueDate: { lt: new Date("2026-10-30T00:00:00.000Z") } } }));

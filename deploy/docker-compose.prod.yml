@@ -4,7 +4,7 @@
 #   proxy  Caddy: the ONLY thing exposed to the internet (80/443). Gets and renews the HTTPS certificate,
 #          sends /api/* to the API and everything else to the web app.
 #   web    the Next.js server.
-#   api    the API. It also runs the scheduler (late fees 00:05, notifications 09:00 / 17:00 Asia/Bangkok):
+#   api    the API. It also runs the scheduler (late fees 17:00 (LATE_FEE_RUN_AT), notifications 09:00 / 17:00 Asia/Bangkok):
 #          SCHEDULER_ENABLED is true here and this service must stay at ONE replica. Never scale it.
 #   db     PostgreSQL. No published port: reachable only from api / tools inside the Docker network.
 #   tools  (profile "tools") one-off commands: migrations, creating the first admin, VAPID keys.

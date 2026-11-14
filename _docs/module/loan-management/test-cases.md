@@ -289,7 +289,7 @@
 | API-10-011 | Scheduler.tick (no database) | refuses a bad time at construction (fail fast), not at 09:00 on some night | ✓ |
 | API-10-012 | Scheduler.start / stop (timers) | ticks at once and then every tickMs; start() twice adds no second timer; stop() ends it | ✓ |
 | API-10-013 | Scheduler.start / stop (timers) | can be started again after it was stopped | ✓ |
-| API-10-014 | the jobs the server registers | late-fee: 00:05 every night and also at start-up, and its run() works through runLateFeeJob | ✓ |
+| API-10-014 | the jobs the server registers | late-fee: 17:00 every day by default (adjustable) and also at start-up, and its run() works through runLateFeeJob | ✓ |
 | API-10-015 | the jobs the server registers | notifications: 09:00 due-today and 17:00 overdue, each sending nothing when no contract qualifies | ✓ |
 
 #### API-11 · `notifier.test.ts` — notifications/service — dedupe, retry, หลายช่องทาง

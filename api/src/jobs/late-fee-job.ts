@@ -4,7 +4,7 @@ import { lockContract, reconcileContract } from "../loans/ledger.js";
 import type { Job } from "./scheduler.js";
 
 /**
- * Nightly late-fee run (DES-012), 00:05 Asia/Bangkok. For every ACTIVE contract past its due date
+ * Daily late-fee run (DES-012), 17:00 Asia/Bangkok by default (DEFAULT_LATE_FEE_RUN_AT). For every ACTIVE contract past its due date
  * it replays the contract up to today and writes any missing LateFeeAccrual rows, which also makes
  * it a catch-up after downtime: any number of missed days are filled in one run. Idempotent — rows
  * that already match are not touched (and unique(contractId, accrualDate) backs that up).
@@ -37,10 +37,13 @@ export async function runLateFeeJob(prisma: Db, now: Date = new Date()): Promise
   return { checked: candidates.length, failed };
 }
 
-export function lateFeeJob(prisma: Db): Job {
+/** When the nightly late-fee run happens (HH:MM, Asia/Bangkok). Override with the LATE_FEE_RUN_AT env var. */
+export const DEFAULT_LATE_FEE_RUN_AT = "17:00";
+
+export function lateFeeJob(prisma: Db, at: string = DEFAULT_LATE_FEE_RUN_AT): Job {
   return {
     name: "late-fee",
-    at: "00:05",
+    at,
     runOnStart: true,
     run: async ({ now }) => {
       const result = await runLateFeeJob(prisma, now);

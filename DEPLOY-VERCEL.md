@@ -17,7 +17,7 @@
 
 | เรื่อง | บนเครื่อง/Docker | บน Vercel |
 |---|---|---|
-| งานกลางคืน (ค่าปรับ 00:05, แจ้งเตือน 09:00/17:00) | scheduler ในโปรเซส | **Vercel Cron** เรียก `GET /cron/late-fee`, `/cron/notify-due-today`, `/cron/notify-overdue` ด้วย `Authorization: Bearer $CRON_SECRET` (ค่าปรับยังถูกคำนวณทันทีเมื่อเปิดดูยอดหรือบันทึกรับชำระ จึงไม่พึ่ง cron อย่างเดียว) |
+| งานกลางคืน (ค่าปรับ 17:00, แจ้งเตือน 09:00/17:00) | scheduler ในโปรเซส | **Vercel Cron** เรียก `GET /cron/late-fee`, `/cron/notify-due-today`, `/cron/notify-overdue` ด้วย `Authorization: Bearer $CRON_SECRET` (ค่าปรับยังถูกคำนวณทันทีเมื่อเปิดดูยอดหรือบันทึกรับชำระ จึงไม่พึ่ง cron อย่างเดียว) |
 | ไฟล์สลิป/ไฟล์นำเข้า | โฟลเดอร์ในดิสก์ | **Blob private** (`STORAGE_BACKEND=blob`) — ดิสก์ของ function เป็น read-only และหายทุกครั้ง |
 | ขนาดสลิป | 5 MB | **4 MB** (Vercel จำกัด request body 4.5 MB): API `SLIP_MAX_BYTES=4194304`, เว็บ `NEXT_PUBLIC_SLIP_MAX_MB=4` |
 | จำกัดการเดารหัสผ่านตอน login | ในหน่วยความจำของโปรเซส | ในหน่วยความจำของ **แต่ละ instance** จึงไม่พอ → **ตั้ง Vercel Firewall rate limit** (ด้านล่าง) |
