@@ -57,7 +57,10 @@ export async function updateDisbursement(
           if (used) throw new DomainError(409, "SLIP_ALREADY_USED", "สลิปนี้ถูกใช้กับการจ่ายเงินรายการอื่นแล้ว");
         }
 
-        if (patch.paidOn && patch.paidOn.getTime() !== before.paidOn.getTime()) {
+        if (patch.paidOn && patch.paidOn.getTime() !== before.paidOn.getTime() && contractBefore.interestManual) {
+          // A hand-set interest does not depend on the payout date: only the date moves.
+          await tx.contract.update({ where: { id: contractBefore.id }, data: { disbursedOn: patch.paidOn } });
+        } else if (patch.paidOn && patch.paidOn.getTime() !== before.paidOn.getTime()) {
           // The payout date drives the interest (DES-010): recompute with this contract's own rate.
           if (contractBefore.interestRatePctPerMonth === null) {
             throw new Error(`contract ${contractBefore.id} has a disbursement but no interest rate`);
@@ -134,6 +137,7 @@ export async function deleteDisbursement(prisma: Db, disbursementId: string, act
         interestRatePctPerMonth: null,
         lateFeeRatePctPerDay: null,
         interestAmount: null,
+        interestManual: false,
         outstandingPrincipal: contractBefore.principal,
         outstandingInterest: 0,
         accruedLateFee: 0,

@@ -329,6 +329,66 @@ describe.skipIf(!dbUp)("disbursement (PostgreSQL)", () => {
     expect(c.status).toBe("AWAITING_DISBURSEMENT");
   });
 
+  describe("interest set by hand (interestMode MANUAL)", () => {
+    it("uses the typed interest instead of the rate, and records that it is manual", async () => {
+      // by the rate this would be 10,000 × 3% × 30/30 = 300; the admin sets 250 instead
+      const id = await awaitingContract("10000", 30);
+      const res = await disburse(id, { interestMode: "MANUAL", interestAmount: "250" });
+      expect(res.status).toBe(201);
+      expect((await res.json()).contract).toMatchObject({
+        status: "ACTIVE",
+        interestMode: "MANUAL",
+        interestAmount: "250",
+        outstandingInterest: "250",
+        totalDue: "10250",
+        interestRatePctPerMonth: "3",
+      });
+      const c = await prisma.contract.findUniqueOrThrow({ where: { id } });
+      expect(c.interestManual).toBe(true);
+      const [log] = await prisma.auditLog.findMany({ where: { entityId: id, action: "disbursement.create" } });
+      expect(log!.detail).toMatchObject({ interestMode: "MANUAL", interestAmount: "250", interestByDays: "300" });
+    });
+
+    it("accepts a decimal amount as typed and an interest of 0", async () => {
+      const a = await awaitingContract("1000", 10);
+      expect((await (await disburse(a, { interestMode: "MANUAL", interestAmount: "12.34" })).json()).contract.interestAmount).toBe("12.34");
+      const b = await awaitingContract("1000", 10);
+      expect((await (await disburse(b, { interestMode: "MANUAL", interestAmount: "0" })).json()).contract).toMatchObject({
+        interestAmount: "0",
+        totalDue: "1000",
+      });
+    });
+
+    it("DAYS (or no mode) still works the interest out from the rate", async () => {
+      const a = await awaitingContract("10000", 30);
+      expect((await (await disburse(a, { interestMode: "DAYS" })).json()).contract).toMatchObject({ interestMode: "DAYS", interestAmount: "300" });
+      const b = await awaitingContract("10000", 30);
+      expect((await prisma.contract.findUniqueOrThrow({ where: { id: (await (await disburse(b)).json()).contract.id } })).interestManual).toBe(false);
+    });
+
+    it("needs an amount when MANUAL, refuses one when not, and refuses a negative or malformed one", async () => {
+      const id = await awaitingContract("1000", 10);
+      const missing = await disburse(id, { interestMode: "MANUAL" });
+      expect(missing.status).toBe(400);
+      expect((await missing.json()).error.code).toBe("INTEREST_AMOUNT_REQUIRED");
+      const stray = await disburse(id, { interestAmount: "50" });
+      expect(stray.status).toBe(400);
+      expect((await stray.json()).error.code).toBe("INTEREST_AMOUNT_NOT_ALLOWED");
+      for (const interestAmount of ["-1", "1.234", "abc", ""]) {
+        expect((await disburse(id, { interestMode: "MANUAL", interestAmount })).status, interestAmount).toBe(400);
+      }
+      expect((await disburse(id, { interestMode: "SOMETHING" })).status).toBe(400);
+      expect((await prisma.contract.findUniqueOrThrow({ where: { id } })).status).toBe("AWAITING_DISBURSEMENT");
+    });
+
+    it("is ADMIN only", async () => {
+      const id = await awaitingContract("1000", 10);
+      expect((await disburse(id, { interestMode: "MANUAL", interestAmount: "1" }, "borrower")).status).toBe(403);
+      expect((await disburse(id, { interestMode: "MANUAL", interestAmount: "1" }, null)).status).toBe(401);
+      expect((await prisma.contract.findUniqueOrThrow({ where: { id } })).status).toBe("AWAITING_DISBURSEMENT");
+    });
+  });
+
   it("validates the body", async () => {
     const id = await awaitingContract("1000", 10);
     const key = await slip();

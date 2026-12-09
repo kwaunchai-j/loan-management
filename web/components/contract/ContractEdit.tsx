@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Alert, Button, Card, TextField } from "@/components/ui";
+import { Alert, Button, Card, SelectField, TextField } from "@/components/ui";
 import { apiFetch, errorMessage } from "@/lib/api";
 import { checkDate, checkMoney, todayBangkok } from "@/lib/money";
 import { contractOnlySchema, type AdminContractDetail } from "@/lib/schemas";
@@ -9,7 +9,7 @@ import { RECALC_WARNING } from "./History";
 
 /**
  * ADMIN corrects the terms of a contract: principal and due date while it waits for the payout, plus the
- * interest once the money is out. The total owed is not typed in: it is principal + interest + late fee,
+ * interest once the money is out (worked out from the rate and the days, or set by hand). The total owed is not typed in: it is principal + interest + late fee,
  * so it follows. The server enforces the same rules.
  */
 export function ContractEdit({ contract, onChanged }: { contract: AdminContractDetail["contract"]; onChanged: (text: string) => void }) {
@@ -17,6 +17,7 @@ export function ContractEdit({ contract, onChanged }: { contract: AdminContractD
   const [principal, setPrincipal] = useState(contract.principal);
   const [dueDate, setDueDate] = useState(contract.dueDate);
   const [interest, setInterest] = useState(contract.interestAmount ?? "");
+  const [mode, setMode] = useState<"DAYS" | "MANUAL">(contract.interestMode);
   const [errors, setErrors] = useState<{ principal?: string; interest?: string; dueDate?: string }>({});
   const [apiError, setApiError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -32,12 +33,15 @@ export function ContractEdit({ contract, onChanged }: { contract: AdminContractD
     setPrincipal(contract.principal);
     setDueDate(contract.dueDate);
     setInterest(contract.interestAmount ?? "");
+    setMode(contract.interestMode);
   }
 
   async function save() {
     setApiError(null);
     const dueChanged = dueDate !== contract.dueDate;
-    const interestChanged = !awaiting && Number(interest) !== Number(contract.interestAmount);
+    const modeChanged = !awaiting && mode !== contract.interestMode;
+    // a typed figure only counts in MANUAL; in DAYS the server works the interest out
+    const interestChanged = !awaiting && mode === "MANUAL" && Number(interest) !== Number(contract.interestAmount);
     const problems = {
       principal: checkMoney(principal, "เงินต้น") ?? undefined,
       interest: interestChanged && !/^\d{1,12}(\.\d{1,2})?$/.test(interest.trim()) ? "ดอกเบี้ยต้องไม่ติดลบและมีทศนิยมไม่เกิน 2 ตำแหน่ง" : undefined,
@@ -51,6 +55,7 @@ export function ContractEdit({ contract, onChanged }: { contract: AdminContractD
     if (problems.principal || problems.interest || problems.dueDate) return;
     const body: Record<string, string> = {};
     if (Number(principal) !== Number(contract.principal)) body.principal = principal.trim();
+    if (modeChanged) body.interestMode = mode;
     if (interestChanged) body.interestAmount = interest.trim();
     if (dueChanged) body.dueDate = dueDate;
     if (Object.keys(body).length === 0) {
@@ -86,9 +91,22 @@ export function ContractEdit({ contract, onChanged }: { contract: AdminContractD
         <TextField label="เงินต้น (บาท)" inputMode="decimal" value={principal} error={errors.principal} onChange={(e) => setPrincipal(e.target.value)} />
         {!awaiting && (
           <>
-            <TextField label="ดอกเบี้ย (บาท)" inputMode="decimal" value={interest} error={errors.interest} onChange={(e) => setInterest(e.target.value)} />
+            <SelectField label="วิธีคิดดอกเบี้ย" value={mode} onChange={(e) => setMode(e.target.value as "DAYS" | "MANUAL")}>
+              <option value="DAYS" disabled={contract.interestRatePctPerMonth === null}>
+                คิดตามวัน (ตามอัตราที่ล็อกไว้ตอนจ่ายเงิน)
+              </option>
+              <option value="MANUAL">ตั้งดอกเบี้ยเอง</option>
+            </SelectField>
+            {mode === "MANUAL" ? (
+              <TextField label="ดอกเบี้ย (บาท)" inputMode="decimal" value={interest} error={errors.interest} onChange={(e) => setInterest(e.target.value)} />
+            ) : (
+              <p className="text-sm text-slate-600">ถ้าแก้เงินต้นหรือวันครบกำหนด ระบบจะคำนวณดอกเบี้ยใหม่ด้วยอัตราที่ล็อกไว้ตอนจ่ายเงิน</p>
+            )}
             <p className="text-sm text-slate-600">
-              ถ้าแก้เงินต้นหรือวันครบกำหนดโดยไม่แก้ช่องดอกเบี้ย ระบบจะคำนวณดอกเบี้ยใหม่ด้วยอัตราที่ล็อกไว้ตอนจ่ายเงิน ถ้าแก้ช่องดอกเบี้ยเอง จะใช้ตัวเลขที่กรอก ยอดรวมที่ต้องชำระ = เงินต้น + ดอกเบี้ย + ค่าปรับ ระบบอัปเดตให้เอง
+              {mode === "MANUAL"
+                ? "ดอกเบี้ยที่ตั้งเองจะไม่ถูกคำนวณใหม่เมื่อแก้เงินต้น วันครบกำหนด หรือวันที่จ่ายเงิน "
+                : ""}
+              ยอดรวมที่ต้องชำระ = เงินต้น + ดอกเบี้ย + ค่าปรับ ระบบอัปเดตให้เอง
             </p>
           </>
         )}

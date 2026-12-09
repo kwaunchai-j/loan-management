@@ -90,6 +90,49 @@ describe("contract waiting for the payout", () => {
     expect(calls.find((c) => c.path.endsWith("/disbursement"))!.body).toEqual({ paidOn: "2026-10-30", slipFileKey: "k1.png", note: "โอนผ่านแอป" });
   });
 
+  it("offers 'คิดตามวัน' by default and shows no interest field", async () => {
+    await open();
+    expect(screen.getByLabelText("วิธีคิดดอกเบี้ย")).toHaveValue("DAYS");
+    expect(screen.queryByLabelText("ดอกเบี้ย (บาท)")).not.toBeInTheDocument();
+  });
+
+  it("records the payout with an interest the admin set by hand", async () => {
+    const calls = await open({
+      "POST /admin/contracts/c1/disbursement": {
+        status: 201,
+        body: {
+          contract: contractMoney({ interestAmount: "250.00", interestMode: "MANUAL", totalDue: "1250.00" }),
+          disbursement: { id: "d1", amount: "1000.00", paidOn: "2026-10-30", note: null, slipFileKey: "k1.png" },
+        },
+      },
+    });
+    const user = userEvent.setup();
+    await upload(user);
+    await user.selectOptions(screen.getByLabelText("วิธีคิดดอกเบี้ย"), "MANUAL");
+    await user.type(screen.getByLabelText("ดอกเบี้ย (บาท)"), " 250 ");
+    await user.click(screen.getByRole("button", { name: "บันทึกการจ่ายเงิน" }));
+    expect(await screen.findByText(/บันทึกการจ่ายเงินแล้ว ดอกเบี้ย 250 บาท ยอดที่ต้องชำระ 1,250 บาท/)).toBeInTheDocument();
+    expect(calls.find((c) => c.path.endsWith("/disbursement"))!.body).toEqual({
+      paidOn: "2026-10-30",
+      slipFileKey: "k1.png",
+      interestMode: "MANUAL",
+      interestAmount: "250",
+    });
+  });
+
+  it("will not record a hand-set payout with a missing or malformed interest", async () => {
+    const calls = await open();
+    const user = userEvent.setup();
+    await upload(user);
+    await user.selectOptions(screen.getByLabelText("วิธีคิดดอกเบี้ย"), "MANUAL");
+    await user.click(screen.getByRole("button", { name: "บันทึกการจ่ายเงิน" }));
+    expect(await screen.findByText("ดอกเบี้ยต้องไม่ติดลบและมีทศนิยมไม่เกิน 2 ตำแหน่ง")).toBeInTheDocument();
+    await user.type(screen.getByLabelText("ดอกเบี้ย (บาท)"), "-5");
+    await user.click(screen.getByRole("button", { name: "บันทึกการจ่ายเงิน" }));
+    expect(screen.getByText("ดอกเบี้ยต้องไม่ติดลบและมีทศนิยมไม่เกิน 2 ตำแหน่ง")).toBeInTheDocument();
+    expect(calls.filter((c) => c.path.endsWith("/disbursement"))).toHaveLength(0);
+  });
+
   it("refuses a payout date in the future", async () => {
     const calls = await open();
     const user = userEvent.setup();
@@ -525,12 +568,56 @@ describe("editing the contract (admin)", () => {
     const principal = screen.getByLabelText("เงินต้น (บาท)");
     await user.clear(principal);
     await user.type(principal, "1200");
+    await user.selectOptions(screen.getByLabelText("วิธีคิดดอกเบี้ย"), "MANUAL");
     const interest = screen.getByLabelText("ดอกเบี้ย (บาท)");
     await user.clear(interest);
     await user.type(interest, "45.5");
     await user.click(screen.getByRole("button", { name: "บันทึก" }));
     expect(await screen.findByText("แก้ไขสัญญาแล้ว")).toBeInTheDocument();
-    expect(calls.find((c) => c.method === "PATCH")!.body).toEqual({ principal: "1200", interestAmount: "45.5" });
+    expect(calls.find((c) => c.method === "PATCH")!.body).toEqual({ principal: "1200", interestMode: "MANUAL", interestAmount: "45.5" });
+  });
+
+  it("a hand-set contract can go back to the rate: only the mode is sent", async () => {
+    pinToday();
+    const calls = mockApi({
+      "GET /admin/contracts/c1": { body: adminDetail({ contract: { interestMode: "MANUAL" } }) },
+      ...noClaims,
+      "PATCH /admin/contracts/c1": { body: edited },
+    });
+    await renderPage(AdminContractPage, "c1");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "แก้ไขสัญญา" }));
+    expect(screen.getByLabelText("วิธีคิดดอกเบี้ย")).toHaveValue("MANUAL");
+    expect(screen.getByLabelText("ดอกเบี้ย (บาท)")).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText("วิธีคิดดอกเบี้ย"), "DAYS");
+    expect(screen.queryByLabelText("ดอกเบี้ย (บาท)")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "บันทึก" }));
+    await screen.findByText("แก้ไขสัญญาแล้ว");
+    expect(calls.find((c) => c.method === "PATCH")!.body).toEqual({ interestMode: "DAYS" });
+  });
+
+  it("switching to manual with the figure untouched sends only the mode", async () => {
+    pinToday();
+    const calls = mockApi({ "GET /admin/contracts/c1": { body: adminDetail() }, ...noClaims, "PATCH /admin/contracts/c1": { body: edited } });
+    await renderPage(AdminContractPage, "c1");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "แก้ไขสัญญา" }));
+    await user.selectOptions(screen.getByLabelText("วิธีคิดดอกเบี้ย"), "MANUAL");
+    await user.click(screen.getByRole("button", { name: "บันทึก" }));
+    await screen.findByText("แก้ไขสัญญาแล้ว");
+    expect(calls.find((c) => c.method === "PATCH")!.body).toEqual({ interestMode: "MANUAL" });
+  });
+
+  it("an imported contract (no rate) has the by-days choice disabled", async () => {
+    pinToday();
+    mockApi({
+      "GET /admin/contracts/c1": { body: adminDetail({ contract: { interestMode: "MANUAL", interestRatePctPerMonth: null, isImported: true } }) },
+      ...noClaims,
+    });
+    await renderPage(AdminContractPage, "c1");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "แก้ไขสัญญา" }));
+    expect(screen.getByRole("option", { name: /คิดตามวัน/ })).toBeDisabled();
   });
 
   it("leaving the interest alone does not send it (the server recomputes it)", async () => {

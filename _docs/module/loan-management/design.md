@@ -164,6 +164,7 @@ model Contract {
   interestRatePctPerMonth Decimal?       @db.Decimal(7, 4)
   lateFeeRatePctPerDay    Decimal?       @db.Decimal(7, 4)
   interestAmount          Decimal?       @db.Decimal(14, 2)
+  interestManual          Boolean        @default(false)
   outstandingPrincipal    Decimal        @db.Decimal(14, 2)
   outstandingInterest     Decimal        @default(0) @db.Decimal(14, 2)
   accruedLateFee          Decimal        @default(0) @db.Decimal(14, 2)
@@ -330,6 +331,7 @@ model PaymentSubmission {
 - Input: `principal`, `Setting.interestRatePctPerMonth`, `disbursedOn`, `dueDate`
 - `days = dueDate − disbursedOn` เป็นจำนวนวันตามปฏิทิน (Asia/Bangkok); ต้อง `days ≥ 1` มิฉะนั้นปฏิเสธการบันทึกจ่ายเงิน
 - `interestAmount = round_up(principal × rate / 100 × days / 30, 0)` — **ปัดขึ้นเป็นบาทเต็มเสมอ** (CR-2, ผู้ใช้ยืนยัน "ปัดขึ้นอย่างเดียวไม่ปัดลง"; ปัดขึ้นเมื่อมีเศษสตางค์ใดๆ ไม่ใช่ half-up; ค่าที่เป็นบาทเต็มอยู่แล้วไม่เปลี่ยน) — ผลรวมที่ต้องชำระจึงเป็นบาทเต็มเมื่อเงินต้นเป็นบาทเต็ม
+- **ตั้งดอกเบี้ยเอง (CR-10, เฉพาะ `ADMIN`):** ตอนบันทึกจ่ายเงิน admin เลือก "คิดตามวัน" (ค่าเริ่มต้น สูตรข้างบน) หรือ "ตั้งดอกเบี้ยเอง" (กรอกจำนวนเงิน ≥ 0 ทศนิยมไม่เกิน 2 ตำแหน่ง) — แบบหลังตั้ง `Contract.interestManual = true` และ `interestAmount` = ตัวเลขที่กรอก **ไม่คำนวณใหม่** เมื่อแก้เงินต้น/วันครบกำหนด/วันจ่ายเงินภายหลัง; สัญญานำเข้าเป็น `interestManual = true` เสมอ; admin สลับโหมดได้ตอนแก้สัญญา (`PATCH /admin/contracts/:id` ส่ง `interestMode`) แต่สลับกลับเป็น "คิดตามวัน" ไม่ได้ถ้าสัญญาไม่มีอัตราที่ล็อกไว้ (นำเข้า); ลบ `Disbursement` แล้วกลับเป็น `false`; ยังต้องมีวันครบกำหนดหลังวันจ่ายเงินอย่างน้อย 1 วันเหมือนเดิม
 - Output: ตั้ง `interestAmount`, `outstandingInterest = interestAmount`, `outstandingPrincipal = principal`, `status = ACTIVE`, snapshot อัตราดอกเบี้ยและอัตราค่าปรับลงสัญญา
 - ดอกเบี้ย **คงที่** ไม่เปลี่ยนตามการชำระบางส่วนหรือการชำระก่อนกำหนด
 - `ยอดที่ต้องชำระ ณ วัน D = outstandingPrincipal + outstandingInterest + accruedLateFee` โดย `accruedLateFee` รวมค่าปรับของวัน D แล้วเมื่อ `D > dueDate` (DES-012) (คำนวณ ไม่เก็บ)

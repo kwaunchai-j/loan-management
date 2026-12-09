@@ -32,19 +32,28 @@ const estimateQuery = z.object({
   dueDate: z.preprocess((v) => (v === "" ? undefined : v), dateOnly.optional()),
 });
 const rejectBody = z.object({ reason: z.string().trim().min(1).max(500) });
-const disbursementBody = z.object({
-  paidOn: dateOnly,
-  slipFileKey: z.string().min(1).max(100),
-  note: z.string().trim().min(1).max(500).optional(),
-  amount: moneyAmount.optional(),
-});
 // interest may be 0 (unlike every other amount), so it has its own check
 const interestAmountInput = z
   .union([z.string(), z.number()])
   .transform((v) => String(v).trim())
   .refine((s) => /^\d{1,12}(\.\d{1,2})?$/.test(s), { message: "ดอกเบี้ยต้องไม่ติดลบและมีทศนิยมไม่เกิน 2 ตำแหน่ง" });
+// DAYS = interest from the rate and the days (default); MANUAL = an ADMIN sets the amount
+const interestModeInput = z.enum(["DAYS", "MANUAL"], { message: "วิธีคิดดอกเบี้ยไม่ถูกต้อง" });
+const disbursementBody = z.object({
+  paidOn: dateOnly,
+  slipFileKey: z.string().min(1).max(100),
+  note: z.string().trim().min(1).max(500).optional(),
+  amount: moneyAmount.optional(),
+  interestMode: interestModeInput.optional(),
+  interestAmount: interestAmountInput.optional(),
+});
 const updateContractBody = z
-  .object({ principal: moneyAmount.optional(), dueDate: dateOnly.optional(), interestAmount: interestAmountInput.optional() })
+  .object({
+    principal: moneyAmount.optional(),
+    dueDate: dateOnly.optional(),
+    interestAmount: interestAmountInput.optional(),
+    interestMode: interestModeInput.optional(),
+  })
   .refine((v) => Object.values(v).some((x) => x !== undefined), { message: "ไม่มีข้อมูลที่ต้องแก้ไข" });
 const cancelContractBody = z.object({ reason: z.string().trim().min(1).max(500).optional() });
 const listQuery = z.object({

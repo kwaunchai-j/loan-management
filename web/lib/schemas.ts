@@ -249,6 +249,8 @@ export const contractMoneySchema = z.object({
   interestRatePctPerMonth: z.string().nullable(),
   lateFeeRatePctPerDay: z.string().nullable(),
   interestAmount: z.string().nullable(),
+  /** DAYS = worked out from the rate and the days; MANUAL = set by an admin (every imported contract too). */
+  interestMode: z.enum(["DAYS", "MANUAL"]).default("DAYS"),
   outstandingPrincipal: z.string(),
   outstandingInterest: z.string(),
   accruedLateFee: z.string(),
