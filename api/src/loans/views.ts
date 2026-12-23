@@ -15,6 +15,7 @@ interface ContractRow {
   interestRatePctPerMonth: Money | null;
   lateFeeRatePctPerDay: Money | null;
   interestAmount: Money | null;
+  interestManual: boolean;
   outstandingPrincipal: Money;
   outstandingInterest: Money;
   accruedLateFee: Money;
@@ -33,6 +34,8 @@ export function contractMoneyView(c: ContractRow) {
     interestRatePctPerMonth: m(c.interestRatePctPerMonth),
     lateFeeRatePctPerDay: m(c.lateFeeRatePctPerDay),
     interestAmount: m(c.interestAmount),
+    // how the interest was set: "DAYS" = from the rate and the days, "MANUAL" = typed in by an admin
+    interestMode: c.interestManual ? ("MANUAL" as const) : ("DAYS" as const),
     outstandingPrincipal: m(c.outstandingPrincipal),
     outstandingInterest: m(c.outstandingInterest),
     accruedLateFee: m(c.accruedLateFee),

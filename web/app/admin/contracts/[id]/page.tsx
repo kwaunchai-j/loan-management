@@ -75,7 +75,13 @@ function Detail({ d, onChanged }: { d: AdminContractDetail; onChanged: (text: st
               <Item label="ค่าปรับสะสม" value={`${formatBaht(c.accruedLateFee)} บาท`} />
               <Item
                 label="อัตราที่ใช้ (ล็อกไว้ตอนจ่ายเงิน)"
-                value={c.interestRatePctPerMonth === null ? `ไม่มีดอกเบี้ยจากอัตรา · ค่าปรับ ${c.lateFeeRatePctPerDay ?? "-"}% ต่อวัน` : `ดอกเบี้ย ${c.interestRatePctPerMonth}% ต่อเดือน · ค่าปรับ ${c.lateFeeRatePctPerDay ?? "-"}% ต่อวัน`}
+                value={
+                  c.interestRatePctPerMonth === null
+                    ? `ไม่มีดอกเบี้ยจากอัตรา · ค่าปรับ ${c.lateFeeRatePctPerDay ?? "-"}% ต่อวัน`
+                    : c.interestMode === "MANUAL"
+                      ? `ดอกเบี้ยที่ตั้งเอง (ไม่คิดตามวัน) · ค่าปรับ ${c.lateFeeRatePctPerDay ?? "-"}% ต่อวัน`
+                      : `ดอกเบี้ย ${c.interestRatePctPerMonth}% ต่อเดือน · ค่าปรับ ${c.lateFeeRatePctPerDay ?? "-"}% ต่อวัน`
+                }
               />
             </>
           )}

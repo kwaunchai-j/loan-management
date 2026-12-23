@@ -21,6 +21,13 @@ export interface DisbursementInput {
   note?: string;
   /** Optional: if sent it must equal the principal — the full amount is always paid out. */
   amount?: string;
+  /**
+   * How the interest is set. "DAYS" (default): worked out from the rate and the days to the due date.
+   * "MANUAL": the ADMIN types the interest in (`interestAmount`, may be 0) and it is never recomputed.
+   */
+  interestMode?: "DAYS" | "MANUAL";
+  /** Required with interestMode "MANUAL", refused otherwise. */
+  interestAmount?: string;
 }
 
 export async function recordDisbursement(
@@ -32,6 +39,13 @@ export async function recordDisbursement(
   // Backdating is allowed (DES-011) but not into the future.
   if (input.paidOn.getTime() > bangkokToday(now).getTime()) {
     throw new DomainError(400, "PAID_ON_FUTURE", "วันที่จ่ายเงินต้องไม่เป็นวันในอนาคต");
+  }
+  const manual = input.interestMode === "MANUAL";
+  if (manual && input.interestAmount === undefined) {
+    throw new DomainError(400, "INTEREST_AMOUNT_REQUIRED", "กรุณาระบุจำนวนดอกเบี้ยที่กำหนดเอง");
+  }
+  if (!manual && input.interestAmount !== undefined) {
+    throw new DomainError(400, "INTEREST_AMOUNT_NOT_ALLOWED", "ระบุจำนวนดอกเบี้ยได้เฉพาะเมื่อเลือกกำหนดดอกเบี้ยเอง");
   }
   // A slip is mandatory: it must be one we stored (a key we generated and whose file exists).
   if (!isValidSlipKey(input.slipFileKey) || !(await storage.exists(input.slipFileKey))) {
@@ -54,6 +68,7 @@ export async function recordDisbursement(
     // Refuses (409 RATES_NOT_SET) until an admin has set both rates.
     const rates = await requireRates(tx);
 
+    // Even a hand-set interest needs the due date to be after the payout (the late fee starts the day after it).
     let result;
     try {
       result = computeInterest({
@@ -73,6 +88,8 @@ export async function recordDisbursement(
       throw err;
     }
 
+    const interestAmount = manual ? new Prisma.Decimal(input.interestAmount!) : result.interestAmount;
+
     // The status guard makes a concurrent second disbursement of the same contract fail here.
     const claimed = await tx.contract.updateMany({
       where: { id: contract.id, status: "AWAITING_DISBURSEMENT" },
@@ -81,8 +98,9 @@ export async function recordDisbursement(
         disbursedOn: input.paidOn,
         interestRatePctPerMonth: rates.interestRatePctPerMonth,
         lateFeeRatePctPerDay: rates.lateFeeRatePctPerDay,
-        interestAmount: result.interestAmount,
-        outstandingInterest: result.interestAmount,
+        interestAmount,
+        interestManual: manual,
+        outstandingInterest: interestAmount,
         outstandingPrincipal: contract.principal,
       },
     });
@@ -122,7 +140,10 @@ export async function recordDisbursement(
         disbursementId: disbursement.id,
         amount: contract.principal,
         days: result.days,
-        interestAmount: result.interestAmount,
+        interestMode: manual ? "MANUAL" : "DAYS",
+        interestAmount,
+        // what the rate would have given, so a hand-set figure can be compared with it afterwards
+        ...(manual ? { interestByDays: result.interestAmount } : {}),
         interestRatePctPerMonth: rates.interestRatePctPerMonth,
         lateFeeRatePctPerDay: rates.lateFeeRatePctPerDay,
       },

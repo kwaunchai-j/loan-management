@@ -59,15 +59,15 @@ describe.skipIf(!dbUp)("PDPA gate (PostgreSQL)", () => {
     await mk("admin", "ADMIN");
     await mk("noprofile", "BORROWER");
     await mk("mustchange", "BORROWER", { mustChangePassword: true });
-    for (const user of ["a", "b", "done", "mustchange"]) {
+    for (const user of ["a", "b", "done", "old", "mustchange"]) {
       const u = user === "mustchange" ? { id: ids.mustchange! } : await mk(user, "BORROWER");
       const b = await prisma.borrower.create({
         data: {
           userId: u.id,
           fullName: `${marker} ${user}`,
           ...completeProfile(),
-          ...(user === "done"
-            ? { pdpaAcceptedAt: new Date("2026-10-01T03:00:00Z"), pdpaVersion: "0-old" }
+          ...(user === "done" || user === "old"
+            ? { pdpaAcceptedAt: new Date("2026-10-01T03:00:00Z"), pdpaVersion: user === "done" ? PDPA_VERSION : "0-old" }
             : {}),
         },
       });
@@ -92,6 +92,7 @@ describe.skipIf(!dbUp)("PDPA gate (PostgreSQL)", () => {
 
   afterAll(async () => {
     await new Promise<void>((resolve) => server.close(() => resolve()));
+    await prisma.auditLog.deleteMany({ where: { action: "pdpa.accept", entityId: { in: Object.values(ids) } } });
     await prisma.borrower.deleteMany({ where: { fullName: { startsWith: marker } } });
     await prisma.user.deleteMany({ where: { username: { startsWith: marker } } });
     await prisma.$disconnect();
@@ -139,7 +140,30 @@ describe.skipIf(!dbUp)("PDPA gate (PostgreSQL)", () => {
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.acceptedAt).toBe("2026-10-01T03:00:00.000Z");
-    expect(body.acceptedVersion).toBe("0-old");
+    expect(body.acceptedVersion).toBe(PDPA_VERSION);
+    expect(await prisma.auditLog.count({ where: { action: "pdpa.accept", entityId: ids["borrower-done"]! } })).toBe(0);
+  });
+
+  it("shuts out a borrower who only accepted an older version until they accept the current one", async () => {
+    const cookie = await loginAs("old");
+    const blocked = await get("/_data", cookie);
+    expect(blocked.status).toBe(403);
+    expect((await blocked.json()).error.code).toBe("PDPA_REQUIRED");
+    expect(await (await get("/pdpa", cookie)).json()).toMatchObject({ accepted: false, acceptedVersion: "0-old" });
+    expect((await (await get("/auth/me", cookie)).json()).user.pdpaAccepted).toBe(false);
+
+    const res = await accept(cookie);
+    expect(await res.json()).toMatchObject({ accepted: true, acceptedVersion: PDPA_VERSION });
+    expect((await get("/_data", cookie)).status).toBe(200);
+    await accept(cookie); // a repeat writes nothing more
+
+    const logs = await prisma.auditLog.findMany({ where: { action: "pdpa.accept", entityId: ids["borrower-old"]! } });
+    expect(logs).toHaveLength(1);
+    expect(logs[0]!.actorId).toBe(ids["old"]);
+    expect(logs[0]!.detail).toMatchObject({
+      before: { pdpaAcceptedAt: "2026-10-01T03:00:00.000Z", pdpaVersion: "0-old" },
+      after: { pdpaVersion: PDPA_VERSION },
+    });
   });
 
   it("rejects a missing or stale version and does not record anything", async () => {
@@ -157,7 +181,7 @@ describe.skipIf(!dbUp)("PDPA gate (PostgreSQL)", () => {
     const res = await accept(b, { version: PDPA_VERSION, borrowerId: ids["borrower-done"] });
     expect(res.status).toBe(200);
     const other = await prisma.borrower.findUniqueOrThrow({ where: { id: ids["borrower-done"]! } });
-    expect(other.pdpaVersion).toBe("0-old");
+    expect(other.pdpaAcceptedAt!.toISOString()).toBe("2026-10-01T03:00:00.000Z");
     const mine = await prisma.borrower.findUniqueOrThrow({ where: { id: ids["borrower-b"]! } });
     expect(mine.pdpaAcceptedAt).not.toBeNull();
   });

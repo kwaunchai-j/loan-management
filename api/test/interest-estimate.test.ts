@@ -4,6 +4,7 @@ import type { AddressInfo } from "node:net";
 import { Prisma, PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "../src/app.js";
+import { PDPA_VERSION } from "../src/auth/pdpa.js";
 import type { Db } from "../src/db.js";
 import { bangkokToday, formatDateOnly } from "../src/lib/dates.js";
 import { computeInterest } from "../src/lib/interest.js";
@@ -165,7 +166,7 @@ describe.skipIf(!dbUp)("GET /loan-requests/interest-estimate (PostgreSQL)", () =
       const user = await prisma.user.create({ data: { username: `${marker}-${u}`, role, passwordHash, mustChangePassword: false } });
       userIds.push(user.id);
       if (role === "BORROWER") {
-        const b = await prisma.borrower.create({ data: { userId: user.id, fullName: `${marker} ${u}`, ...completeProfile(), pdpaAcceptedAt: u === "nopdpa" ? null : new Date() } });
+        const b = await prisma.borrower.create({ data: { userId: user.id, fullName: `${marker} ${u}`, ...completeProfile(), pdpaAcceptedAt: u === "nopdpa" ? null : new Date(), pdpaVersion: PDPA_VERSION } });
         borrowerIds.push(b.id);
       }
     }

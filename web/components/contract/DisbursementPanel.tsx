@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
-import { Alert, Button, Card, TextAreaField, TextField } from "@/components/ui";
+import { Alert, Button, Card, SelectField, TextAreaField, TextField } from "@/components/ui";
 import { apiFetch, errorMessage } from "@/lib/api";
 import { checkDate, formatBaht, formatDay, todayBangkok } from "@/lib/money";
 import { cancelledContractSchema, disbursementCreatedSchema, settingsSchema, type AdminContractDetail } from "@/lib/schemas";
@@ -11,8 +11,8 @@ import { SlipPicker } from "./SlipPicker";
 
 /**
  * A contract waiting for its payout (DES-011): record the transfer (date + slip, the amount is always
- * the principal) or cancel the contract. Interest is worked out by the server from the rate in force
- * on the day, so nothing here asks for it.
+ * the principal) or cancel the contract. The admin chooses how the interest is set: worked out by the server
+ * from the rate in force and the days (default), or typed in by hand.
  */
 export function DisbursementPanel({ detail, onChanged }: { detail: AdminContractDetail; onChanged: (text: string) => void }) {
   const c = detail.contract;
@@ -39,7 +39,9 @@ function PayoutForm({ contractId, principal, dueDate, onChanged }: { contractId:
   const [paidOn, setPaidOn] = useState(today);
   const [slipKey, setSlipKey] = useState<string | null>(null);
   const [note, setNote] = useState("");
-  const [errors, setErrors] = useState<{ paidOn?: string; slip?: string; note?: string }>({});
+  const [interestMode, setInterestMode] = useState<"DAYS" | "MANUAL">("DAYS");
+  const [interest, setInterest] = useState("");
+  const [errors, setErrors] = useState<{ paidOn?: string; slip?: string; note?: string; interest?: string }>({});
   const [apiError, setApiError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -50,14 +52,23 @@ function PayoutForm({ contractId, principal, dueDate, onChanged }: { contractId:
       paidOn: checkDate(paidOn, "วันที่โอนเงิน") ?? (paidOn > today ? "วันที่โอนเงินต้องไม่เป็นวันในอนาคต" : undefined) ?? (paidOn >= dueDate ? "วันครบกำหนดต้องอยู่หลังวันที่โอนเงินอย่างน้อย 1 วัน" : undefined),
       slip: slipKey ? undefined : "กรุณาแนบสลิปการโอนเงิน",
       note: note.trim().length > 500 ? "หมายเหตุยาวไม่เกิน 500 ตัวอักษร" : undefined,
+      interest:
+        interestMode === "MANUAL" && !/^\d{1,12}(\.\d{1,2})?$/.test(interest.trim())
+          ? "ดอกเบี้ยต้องไม่ติดลบและมีทศนิยมไม่เกิน 2 ตำแหน่ง"
+          : undefined,
     };
     setErrors(problems);
-    if (problems.paidOn || problems.slip || problems.note || !slipKey) return;
+    if (problems.paidOn || problems.slip || problems.note || problems.interest || !slipKey) return;
     setBusy(true);
     try {
       const r = await apiFetch(`/admin/contracts/${encodeURIComponent(contractId)}/disbursement`, {
         method: "POST",
-        json: { paidOn, slipFileKey: slipKey, ...(note.trim() ? { note: note.trim() } : {}) },
+        json: {
+          paidOn,
+          slipFileKey: slipKey,
+          ...(note.trim() ? { note: note.trim() } : {}),
+          ...(interestMode === "MANUAL" ? { interestMode, interestAmount: interest.trim() } : {}),
+        },
         schema: disbursementCreatedSchema,
       });
       onChanged(
@@ -77,7 +88,21 @@ function PayoutForm({ contractId, principal, dueDate, onChanged }: { contractId:
         <p className="text-slate-800">
           จำนวนที่โอน: <strong>{formatBaht(principal)} บาท</strong> (เท่ากับที่ขอเสมอ) · ครบกำหนด {formatDay(dueDate)}
         </p>
-        <TextField label="วันที่โอนเงิน" type="date" max={today} value={paidOn} error={errors.paidOn} hint="ย้อนหลังได้ ดอกเบี้ยคิดจากวันนี้ถึงวันครบกำหนด" onChange={(e) => setPaidOn(e.target.value)} />
+        <TextField label="วันที่โอนเงิน" type="date" max={today} value={paidOn} error={errors.paidOn} hint={interestMode === "DAYS" ? "ย้อนหลังได้ ดอกเบี้ยคิดจากวันนี้ถึงวันครบกำหนด" : "ย้อนหลังได้"} onChange={(e) => setPaidOn(e.target.value)} />
+        <SelectField label="วิธีคิดดอกเบี้ย" value={interestMode} onChange={(e) => setInterestMode(e.target.value as "DAYS" | "MANUAL")}>
+          <option value="DAYS">คิดตามวัน (ตามอัตราดอกเบี้ยที่ตั้งไว้)</option>
+          <option value="MANUAL">ตั้งดอกเบี้ยเอง</option>
+        </SelectField>
+        {interestMode === "MANUAL" && (
+          <TextField
+            label="ดอกเบี้ย (บาท)"
+            inputMode="decimal"
+            value={interest}
+            error={errors.interest}
+            hint="ใช้ตัวเลขนี้เป็นดอกเบี้ยทั้งสัญญา ไม่คิดตามวัน และไม่เปลี่ยนเมื่อแก้เงินต้นหรือวันครบกำหนดภายหลัง (ใส่ 0 ได้)"
+            onChange={(e) => setInterest(e.target.value)}
+          />
+        )}
         <SlipPicker error={errors.slip} onChange={setSlipKey} />
         <TextAreaField label="หมายเหตุ (ไม่บังคับ)" value={note} error={errors.note} onChange={(e) => setNote(e.target.value)} />
         <Button type="submit" className="w-full sm:w-auto" disabled={busy}>

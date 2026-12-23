@@ -288,6 +288,12 @@ describe("PDPA page", () => {
     expect(button).toBeEnabled();
   });
 
+  it("tells a borrower who accepted an older version that the terms changed", async () => {
+    mockApi({ ...me(borrowerNoPdpa), "GET /pdpa": { body: { ...status, acceptedAt: "2024-01-01T00:00:00Z", acceptedVersion: "2024-01" } } });
+    render(<PdpaPage />);
+    expect(await screen.findByText(/เงื่อนไขมีการปรับปรุง/)).toBeInTheDocument();
+  });
+
   it("sends the version that was shown, then moves on to the borrower home", async () => {
     let accepted = false;
     const calls = mockApi({

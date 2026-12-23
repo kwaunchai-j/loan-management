@@ -4,6 +4,7 @@ import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { Prisma, PrismaClient } from "@prisma/client";
 import { buildApp } from "../src/app.js";
+import { PDPA_VERSION } from "../src/auth/pdpa.js";
 import { bangkokToday, formatDateOnly } from "../src/lib/dates.js";
 import { hashPassword } from "../src/lib/password.js";
 import { buildAgreementTerms } from "../src/loans/agreement.js";
@@ -128,7 +129,7 @@ describe.skipIf(!dbUp)("loan agreement generated with every request (PostgreSQL)
       const user = await mkUser(`borrower${key}`, "BORROWER");
       ids[`borrower${key}`] = (
         await prisma.borrower.create({
-          data: { userId: user.id, fullName: `${marker} ${key}`, ...completeProfile(), pdpaAcceptedAt: new Date() },
+          data: { userId: user.id, fullName: `${marker} ${key}`, ...completeProfile(), pdpaAcceptedAt: new Date(), pdpaVersion: PDPA_VERSION },
         })
       ).id;
     }

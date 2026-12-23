@@ -5,6 +5,7 @@ import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { PrismaClient } from "@prisma/client";
 import { buildApp } from "../src/app.js";
+import { PDPA_VERSION } from "../src/auth/pdpa.js";
 import { bangkokToday, formatDateOnly } from "../src/lib/dates.js";
 import { simulateContract } from "../src/lib/late-fee.js";
 import { hashPassword } from "../src/lib/password.js";
@@ -143,7 +144,7 @@ describe.skipIf(!dbUp)("payments, late fees, edits, deletes and queries (Postgre
     for (const [u, role] of [["admin", "ADMIN"], ["borrower", "BORROWER"]] as const) {
       userIds.push((await prisma.user.create({ data: { username: name(u), role, ...base } })).id);
     }
-    borrowerId = (await prisma.borrower.create({ data: { userId: userIds[1]!, fullName: `${marker} Somchai`, pdpaAcceptedAt: new Date() } })).id;
+    borrowerId = (await prisma.borrower.create({ data: { userId: userIds[1]!, fullName: `${marker} Somchai`, pdpaAcceptedAt: new Date(), pdpaVersion: PDPA_VERSION } })).id;
 
     server = buildApp({
       prisma,
@@ -548,6 +549,64 @@ describe.skipIf(!dbUp)("payments, late fees, edits, deletes and queries (Postgre
       const { contractId } = await disbursed("3000", 30, 0);
       const res = await call("admin", "PATCH", `/admin/contracts/${contractId}`, { principal: "4000", interestAmount: "100" });
       expect((await res.json()).contract).toMatchObject({ principal: "4000", interestAmount: "100", totalDue: "4100" });
+    });
+
+    describe("interest mode (DAYS / MANUAL)", () => {
+      it("a hand-set interest survives a change of due date or principal", async () => {
+        const { contractId } = await disbursed("3000", 30, 0); // by the rate: 90
+        expect((await call("admin", "PATCH", `/admin/contracts/${contractId}`, { interestAmount: "75" })).status).toBe(200);
+        const res = await call("admin", "PATCH", `/admin/contracts/${contractId}`, { dueDate: day(45), principal: "4000" });
+        expect(res.status).toBe(200);
+        expect((await res.json()).contract).toMatchObject({ interestMode: "MANUAL", interestAmount: "75", principal: "4000", totalDue: "4075" });
+      });
+
+      it("a hand-set interest survives moving the payout date", async () => {
+        const { contractId, disbursementId } = await disbursed("3000", 30, 0);
+        await call("admin", "PATCH", `/admin/contracts/${contractId}`, { interestMode: "MANUAL", interestAmount: "60" });
+        const res = await call("admin", "PATCH", `/admin/disbursements/${disbursementId}`, { paidOn: day(-15) });
+        expect(res.status).toBe(200);
+        expect((await res.json()).contract).toMatchObject({ disbursedOn: day(-15), interestMode: "MANUAL", interestAmount: "60" });
+      });
+
+      it("switching to MANUAL without an amount keeps the current interest; switching back recomputes it by days", async () => {
+        const { contractId } = await disbursed("3000", 30, 0); // 90
+        const toManual = await call("admin", "PATCH", `/admin/contracts/${contractId}`, { interestMode: "MANUAL" });
+        expect((await toManual.json()).contract).toMatchObject({ interestMode: "MANUAL", interestAmount: "90" });
+        await call("admin", "PATCH", `/admin/contracts/${contractId}`, { interestAmount: "10" });
+        const back = await call("admin", "PATCH", `/admin/contracts/${contractId}`, { interestMode: "DAYS" });
+        expect(back.status).toBe(200);
+        expect((await back.json()).contract).toMatchObject({ interestMode: "DAYS", interestAmount: "90", totalDue: "3090" });
+        // and by days again, a change of due date recomputes
+        const moved = await call("admin", "PATCH", `/admin/contracts/${contractId}`, { dueDate: day(45) });
+        expect((await moved.json()).contract).toMatchObject({ interestMode: "DAYS", interestAmount: "135" });
+        const rows = await auditOf("Contract", contractId, "contract.update");
+        expect(rows.some((r) => JSON.stringify(r.detail).includes('"before"') && (r.detail as { before: { interestMode: string }; after: { interestMode: string } }).before.interestMode === "MANUAL" && (r.detail as { after: { interestMode: string } }).after.interestMode === "DAYS")).toBe(true);
+      });
+
+      it("refuses DAYS together with an amount, and DAYS for a contract that has no rate (imported)", async () => {
+        const { contractId } = await disbursed("3000", 30, 0);
+        const both = await call("admin", "PATCH", `/admin/contracts/${contractId}`, { interestMode: "DAYS", interestAmount: "5" });
+        expect(both.status).toBe(400);
+        await prisma.contract.update({ where: { id: contractId }, data: { interestManual: true, interestRatePctPerMonth: null } });
+        const res = await call("admin", "PATCH", `/admin/contracts/${contractId}`, { interestMode: "DAYS" });
+        expect(res.status).toBe(409);
+        expect((await res.json()).error.code).toBe("NO_RATE_TO_RECOMPUTE");
+      });
+
+      it("is not available before the payout and is ADMIN only", async () => {
+        const waitingId = await waiting();
+        expect((await call("admin", "PATCH", `/admin/contracts/${waitingId}`, { interestMode: "MANUAL" })).status).toBe(409);
+        const { contractId } = await disbursed("3000", 30, 0);
+        expect((await call("borrower", "PATCH", `/admin/contracts/${contractId}`, { interestMode: "MANUAL", interestAmount: "1" })).status).toBe(403);
+        expect((await prisma.contract.findUniqueOrThrow({ where: { id: contractId } })).interestManual).toBe(false);
+      });
+
+      it("deleting the payout puts the contract back on the rate", async () => {
+        const { contractId, disbursementId } = await disbursed("3000", 30, 0);
+        await call("admin", "PATCH", `/admin/contracts/${contractId}`, { interestAmount: "5" });
+        expect((await call("admin", "DELETE", `/admin/disbursements/${disbursementId}`)).status).toBe(200);
+        expect((await prisma.contract.findUniqueOrThrow({ where: { id: contractId } })).interestManual).toBe(false);
+      });
     });
 
     it("a principal that no longer covers the payments already made is refused", async () => {

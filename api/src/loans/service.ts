@@ -245,10 +245,16 @@ export async function cancelContract(prisma: Db, id: string, actorId: string, re
   });
 }
 
-const contractAudit = (c: { principal: Prisma.Decimal; dueDate: Date; interestAmount: Prisma.Decimal | null }) => ({
+const contractAudit = (c: {
+  principal: Prisma.Decimal;
+  dueDate: Date;
+  interestAmount: Prisma.Decimal | null;
+  interestManual: boolean;
+}) => ({
   principal: c.principal,
   dueDate: formatDateOnly(c.dueDate),
   interestAmount: c.interestAmount,
+  interestMode: c.interestManual ? "MANUAL" : "DAYS",
 });
 
 /**
@@ -256,22 +262,27 @@ const contractAudit = (c: { principal: Prisma.Decimal; dueDate: Date; interestAm
  * The total owed is never typed in — it is principal + interest + late fee, so it follows.
  *  - AWAITING_DISBURSEMENT: principal and due date (no interest exists before the payout).
  *  - ACTIVE / CLOSED: also the interest. The payout row follows the principal (it always equals it).
- *    When the principal or due date change and no interest is given, the interest is recomputed with
- *    the contract's own locked rate (an imported contract has none: its interest is kept); a given
- *    interest is kept as typed. Then the whole contract is
- *    replayed like any other change to money after the payout (DES-016).
+ *    How the interest is set is the contract's `interestManual`: a hand-set interest ("MANUAL", also
+ *    every imported contract) is never recomputed when the principal or due date change; an interest
+ *    from the rate ("DAYS") is recomputed with the contract's own locked rate. Giving an interest
+ *    amount makes the contract MANUAL; `interestMode: "DAYS"` puts it back on the rate (refused for an
+ *    imported contract, which has no rate). Then the whole contract is replayed like any other change
+ *    to money after the payout (DES-016).
  *  - CANCELLED: refused.
  */
 export async function updateContract(
   prisma: Db,
   id: string,
   actorId: string,
-  patch: { principal?: string; dueDate?: Date; interestAmount?: string },
+  patch: { principal?: string; dueDate?: Date; interestAmount?: string; interestMode?: "DAYS" | "MANUAL" },
   now: Date = new Date(),
 ) {
   const today = bangkokToday(now);
   if (patch.dueDate && patch.dueDate.getTime() <= today.getTime()) {
     throw new DomainError(400, "DUE_DATE_NOT_FUTURE", "วันครบกำหนดต้องเป็นวันในอนาคต");
+  }
+  if (patch.interestMode === "DAYS" && patch.interestAmount !== undefined) {
+    throw new DomainError(400, "INTEREST_AMOUNT_NOT_ALLOWED", "ระบุจำนวนดอกเบี้ยได้เฉพาะเมื่อเลือกกำหนดดอกเบี้ยเอง");
   }
   return withLedgerErrors(
     () => undefined,
@@ -281,7 +292,7 @@ export async function updateContract(
         const before = await tx.contract.findUniqueOrThrow({ where: { id } });
 
         if (before.status === "AWAITING_DISBURSEMENT") {
-          if (patch.interestAmount !== undefined) {
+          if (patch.interestAmount !== undefined || patch.interestMode !== undefined) {
             throw new DomainError(409, "NO_INTEREST_YET", "ดอกเบี้ยจะคำนวณตอนจ่ายเงิน ยังแก้ไขไม่ได้ในสถานะรอจ่ายเงิน");
           }
           const principal = patch.principal ?? before.principal;
@@ -310,11 +321,21 @@ export async function updateContract(
         const dueDate = patch.dueDate ?? before.dueDate;
         const termsChanged = !principal.equals(before.principal) || dueDate.getTime() !== before.dueDate.getTime();
 
+        // Typing an interest in makes it a hand-set one; otherwise the mode stays what it was unless asked to change.
+        const manual = patch.interestMode
+          ? patch.interestMode === "MANUAL"
+          : patch.interestAmount !== undefined || before.interestManual;
+        const modeChanged = manual !== before.interestManual;
+
         let interestAmount = before.interestAmount;
-        if (patch.interestAmount !== undefined) {
-          interestAmount = new Prisma.Decimal(patch.interestAmount);
-        } else if (termsChanged && before.interestRatePctPerMonth !== null && before.disbursedOn !== null) {
-          // An imported contract has no rate or payout date to recompute from: its interest stays as it is.
+        if (manual) {
+          // switching to MANUAL without a figure keeps the current interest as the starting value
+          if (patch.interestAmount !== undefined) interestAmount = new Prisma.Decimal(patch.interestAmount);
+        } else if (termsChanged || modeChanged) {
+          if (before.interestRatePctPerMonth === null || before.disbursedOn === null) {
+            // an imported contract has no rate or payout date to work the interest out from
+            throw new DomainError(409, "NO_RATE_TO_RECOMPUTE", "สัญญานี้ไม่มีอัตราดอกเบี้ยให้คำนวณตามวัน (สัญญาที่นำเข้า) ต้องกำหนดดอกเบี้ยเอง");
+          }
           try {
             interestAmount = computeInterest({
               principal,
@@ -329,11 +350,11 @@ export async function updateContract(
             throw err;
           }
         }
-        if (!termsChanged && (interestAmount === null || interestAmount.equals(before.interestAmount ?? -1))) {
+        if (!termsChanged && !modeChanged && (interestAmount === null || interestAmount.equals(before.interestAmount ?? -1))) {
           return before;
         }
 
-        await tx.contract.update({ where: { id }, data: { principal, dueDate, interestAmount } });
+        await tx.contract.update({ where: { id }, data: { principal, dueDate, interestAmount, interestManual: manual } });
         // The payout always equals the principal.
         await tx.disbursement.updateMany({ where: { contractId: id }, data: { amount: principal } });
         const { contract } = await reconcileContract(tx, id, today);

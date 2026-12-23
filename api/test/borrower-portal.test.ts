@@ -4,6 +4,7 @@ import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { PrismaClient } from "@prisma/client";
 import { buildApp } from "../src/app.js";
+import { PDPA_VERSION } from "../src/auth/pdpa.js";
 import { bangkokToday, formatDateOnly } from "../src/lib/dates.js";
 import { FieldCipher } from "../src/lib/field-crypto.js";
 import { hashPassword } from "../src/lib/password.js";
@@ -59,7 +60,7 @@ describe.skipIf(!dbUp)("borrower portal (PostgreSQL)", () => {
         nationalId: new FieldCipher(TEST_FIELD_KEY).encrypt(TEST_NATIONAL_ID),
         idCardFileKey: `${"b".repeat(32)}.jpg`,
         realNameConfirmedAt: new Date(),
-        ...(o.pdpa === false ? {} : { pdpaAcceptedAt: new Date(), pdpaVersion: "1" }),
+        ...(o.pdpa === false ? {} : { pdpaAcceptedAt: new Date(), pdpaVersion: PDPA_VERSION }),
       },
     });
     ids[label] = bw.id;
@@ -164,7 +165,7 @@ describe.skipIf(!dbUp)("borrower portal (PostgreSQL)", () => {
       phone: "081-234-5678",
       bankName: "ธนาคารตัวอย่าง",
       bankAccountNo: ACCOUNT_NO,
-      pdpaVersion: "1",
+      pdpaVersion: PDPA_VERSION,
     });
     // stored encrypted, shown plain only to its owner
     expect((await prisma.borrower.findUniqueOrThrow({ where: { id: ids.A! } })).bankAccountNo).toMatch(/^enc:v1:/);

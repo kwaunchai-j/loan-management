@@ -73,6 +73,6 @@ export const useSession = create<SessionState>((set, get) => ({
 // A 401 from any call means the session is gone: forget it, and the page guards send the user to /login.
 setUnauthorizedHandler(() => useSession.setState({ status: "anonymous", user: null }));
 
-// A 403 PROFILE_REQUIRED means the lender cleared this borrower's details meanwhile: ask who we are again, and the page
-// guards send the borrower to the profile page.
+// A 403 PROFILE_REQUIRED (the lender cleared this borrower's details meanwhile) or PDPA_REQUIRED (the terms got a new
+// version meanwhile): ask who we are again, and the page guards send the borrower to the right page.
 setProfileRequiredHandler(() => void useSession.getState().load());

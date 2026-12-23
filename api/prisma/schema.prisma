@@ -191,6 +191,9 @@ model Contract {
   interestRatePctPerMonth Decimal?       @db.Decimal(7, 4)
   lateFeeRatePctPerDay    Decimal?       @db.Decimal(7, 4)
   interestAmount          Decimal?       @db.Decimal(14, 2)
+  // true = an ADMIN typed the interest in by hand (or the contract was imported with it): changing the principal,
+  // the due date or the payout date never recomputes it. false = worked out from the rate and the days.
+  interestManual          Boolean        @default(false)
   outstandingPrincipal    Decimal        @db.Decimal(14, 2)
   outstandingInterest     Decimal        @default(0) @db.Decimal(14, 2)
   accruedLateFee          Decimal        @default(0) @db.Decimal(14, 2)

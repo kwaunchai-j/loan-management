@@ -4,6 +4,7 @@ import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { PrismaClient, type NotificationChannel } from "@prisma/client";
 import { buildApp } from "../src/app.js";
+import { PDPA_VERSION } from "../src/auth/pdpa.js";
 import { notificationJobs, runDueTodayRound, runOverdueRound } from "../src/jobs/notify-jobs.js";
 import { bangkokToday, formatDateOnly } from "../src/lib/dates.js";
 import { hashPassword } from "../src/lib/password.js";
@@ -80,7 +81,7 @@ describe.skipIf(!dbUp)("notification rounds and the new-request hook (PostgreSQL
     adminId = admin.id;
     const bu = await prisma.user.create({ data: { username: `${marker}-b`, passwordHash: await hashPassword(PASSWORD), role: "BORROWER", mustChangePassword: false } });
     borrowerUserId = bu.id;
-    borrowerId = (await prisma.borrower.create({ data: { userId: bu.id, fullName: `${marker} สมหญิง`, ...completeProfile(), pdpaAcceptedAt: new Date() } })).id;
+    borrowerId = (await prisma.borrower.create({ data: { userId: bu.id, fullName: `${marker} สมหญิง`, ...completeProfile(), pdpaAcceptedAt: new Date(), pdpaVersion: PDPA_VERSION } })).id;
   });
 
   afterAll(async () => {

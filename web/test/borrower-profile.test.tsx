@@ -199,6 +199,16 @@ describe("a borrower with missing details can open nothing but ข้อมู�
     await waitFor(() => expect(useSession.getState().user?.profileComplete).toBe(false));
   });
 
+  it("when the terms get a new version while the borrower is logged in, the next refused call re-reads who they are", async () => {
+    useSession.setState({ status: "authenticated", user: borrowerUser });
+    mockApi({
+      "GET /me/contracts": apiError(403, "PDPA_REQUIRED", "กรุณายอมรับเงื่อนไขก่อนใช้งาน"),
+      ...me({ ...borrowerUser, pdpaAccepted: false }),
+    });
+    await apiFetch("/me/contracts").catch(() => undefined);
+    await waitFor(() => expect(useSession.getState().user?.pdpaAccepted).toBe(false));
+  });
+
   it("other refusals do not make the session re-read itself", async () => {
     useSession.setState({ status: "authenticated", user: borrowerUser });
     const calls = mockApi({ "GET /me/contracts": apiError(403, "FORBIDDEN", "ไม่มีสิทธิ์") });

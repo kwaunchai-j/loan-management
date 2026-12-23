@@ -4,6 +4,7 @@ import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { PrismaClient } from "@prisma/client";
 import { buildApp } from "../src/app.js";
+import { PDPA_VERSION } from "../src/auth/pdpa.js";
 import { bangkokToday, formatDateOnly } from "../src/lib/dates.js";
 import { hashPassword } from "../src/lib/password.js";
 import { completeProfile, RELAXED_LOGIN_LIMITS, TEST_FIELD_KEY, TEST_IMPORT_STORAGE, TEST_SLIP_STORAGE } from "./helpers.js";
@@ -55,7 +56,7 @@ describe.skipIf(!dbUp)("rate-adjustment notice (CR-9, PostgreSQL)", () => {
     });
     userIds.push(user.id);
     const b = await prisma.borrower.create({
-      data: { userId: user.id, fullName: `${marker} ${label}`, pdpaAcceptedAt: new Date(), pdpaVersion: "2", ...completeProfile() },
+      data: { userId: user.id, fullName: `${marker} ${label}`, pdpaAcceptedAt: new Date(), pdpaVersion: PDPA_VERSION, ...completeProfile() },
     });
     borrowerIds[label] = b.id;
     cookies[label] = await login(`${marker}-${label}`);
