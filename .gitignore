@@ -9,3 +9,6 @@ coverage/
 tools/.api-report.json
 tools/.web-report.json
 .vercel/
+
+# real debt data converted for import: never commit
+import-data/
