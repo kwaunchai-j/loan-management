@@ -53,9 +53,11 @@ export function longDay(day: string): string {
  * The ways to hand the due-date feed to a calendar app. `path` is what the API returned (relative to the API);
  * the app's own origin plus /api makes it reachable from outside. Google and Apple/iCloud both subscribe by URL:
  * Google by "add by URL", Apple by the webcal:// scheme, which opens Calendar on iPhone/Mac.
+ * In a multi-tenant deployment the calendar server has no shop cookie, so the shop is named in the address
+ * (/api/t/<code>/calendar/..., see lib/tenants.ts).
  */
-export function feedLinks(origin: string, path: string) {
-  const https = `${origin}/api${path}`;
+export function feedLinks(origin: string, path: string, tenantCode?: string | null) {
+  const https = `${origin}/api${tenantCode ? `/t/${tenantCode}` : ""}${path}`;
   const webcal = https.replace(/^https?:/, "webcal:");
   return {
     https,

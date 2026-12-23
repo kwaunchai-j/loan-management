@@ -1,13 +1,14 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { BrandMark } from "@/components/AppShell";
 import { Gate } from "@/components/Gate";
 import { Alert, Button, Card, PasswordField, TextField } from "@/components/ui";
 import { destinationFor } from "@/lib/access";
 import { errorMessage } from "@/lib/api";
 import { useSession } from "@/lib/session-store";
+import { rememberedTenantCode, useTenant } from "@/lib/tenant-store";
 
 export default function LoginPage() {
   return (
@@ -20,13 +21,27 @@ export default function LoginPage() {
 function LoginForm() {
   const router = useRouter();
   const login = useSession((s) => s.login);
+  const tenants = useTenant();
+  const [tenantCode, setTenantCode] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  // multi-tenant deployments ask for the shop first; the code is prefilled from the last visit on this device
+  useEffect(() => {
+    if (tenants.status === "loading") void tenants.load();
+    else if (tenants.multi) setTenantCode((c) => c || rememberedTenantCode(tenants.tenant));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once the shop status is known
+  }, [tenants.status, tenants.multi]);
+
   async function submit(e: FormEvent) {
     e.preventDefault();
+    const code = tenantCode.trim().toLowerCase();
+    if (tenants.multi && code === "") {
+      setError("กรุณากรอกรหัสร้าน");
+      return;
+    }
     if (username.trim() === "" || password === "") {
       setError("กรุณากรอกชื่อผู้ใช้และรหัสผ่าน");
       return;
@@ -34,6 +49,8 @@ function LoginForm() {
     setBusy(true);
     setError(null);
     try {
+      // the shop is chosen first (an httpOnly cookie); from here on /api goes to that shop's server
+      if (tenants.multi) await tenants.select(code);
       const user = await login(username.trim(), password);
       // always the page this user belongs to: there is no "return to" address to abuse
       router.replace(destinationFor(user));
@@ -54,6 +71,19 @@ function LoginForm() {
       <Card>
         <form onSubmit={(e) => void submit(e)} className="space-y-4" noValidate>
           {error && <Alert kind="error">{error}</Alert>}
+          {tenants.multi && (
+            <TextField
+              label="รหัสร้าน"
+              name="tenant"
+              hint="รหัสที่ได้รับจากผู้ให้บริการ (ตัวอักษรอังกฤษตัวเล็ก ตัวเลข และขีดกลาง)"
+              autoComplete="organization"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              value={tenantCode}
+              onChange={(e) => setTenantCode(e.target.value)}
+            />
+          )}
           <TextField
             label="ชื่อผู้ใช้"
             name="username"

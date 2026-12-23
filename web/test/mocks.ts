@@ -25,9 +25,14 @@ export function mockApi(routes: Record<string, Handler>): Call[] {
     "fetch",
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
-      if (!url.startsWith("/api/")) throw new Error(`unexpected non-API request: ${url}`);
-      const path = url.slice("/api".length);
       const method = init?.method ?? "GET";
+      // the web server's own shop endpoint (lib/tenant-store.ts): a single-tenant app unless the test plans "GET /tenant"
+      if (url === "/tenant" && routes[`${method} /tenant`] === undefined) {
+        if (method !== "GET") throw new Error("unplanned call: POST /tenant");
+        return new Response(JSON.stringify({ multi: false, tenant: null }), { status: 200, headers: { "content-type": "application/json" } });
+      }
+      if (!url.startsWith("/api/") && url !== "/tenant") throw new Error(`unexpected non-API request: ${url}`);
+      const path = url.startsWith("/api/") ? url.slice("/api".length) : url;
       const raw = init?.body;
       const body =
         raw === undefined || raw === null

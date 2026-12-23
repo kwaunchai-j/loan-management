@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Alert, Button, Card, Spinner } from "@/components/ui";
 import { feedLinks } from "@/lib/calendar";
 import { calendarFeedLinkSchema } from "@/lib/schemas";
+import { useTenant } from "@/lib/tenant-store";
 import { useApi } from "@/lib/use-api";
 
 const LINK_CLASS =
@@ -16,8 +17,9 @@ const LINK_CLASS =
  */
 export function CalendarLink() {
   const feed = useApi("/admin/calendar/feed-link", calendarFeedLinkSchema);
+  const tenant = useTenant((s) => s.tenant);
   const [copied, setCopied] = useState<"done" | "failed" | null>(null);
-  const links = feed.data ? feedLinks(window.location.origin, feed.data.path) : null;
+  const links = feed.data ? feedLinks(window.location.origin, feed.data.path, tenant?.code) : null;
 
   async function copy() {
     try {

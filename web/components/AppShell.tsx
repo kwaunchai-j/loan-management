@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { menuFor, ROLE_LABEL } from "@/lib/access";
 import { useSession } from "@/lib/session-store";
+import { useTenant } from "@/lib/tenant-store";
 import { Icon, type IconName } from "./ui";
 
 /** One small icon per menu entry (decorative; the label is the real name). */
@@ -42,6 +43,7 @@ export function AppShell({ children, wide = false }: { children: ReactNode; wide
   const pathname = usePathname();
   const router = useRouter();
   const { user, logout } = useSession();
+  const tenant = useTenant((s) => s.tenant);
   const [leaving, setLeaving] = useState(false);
   if (!user) return null;
 
@@ -70,7 +72,7 @@ export function AppShell({ children, wide = false }: { children: ReactNode; wide
             <div className="flex min-w-0 items-center gap-3">
               <BrandMark />
               <div className="min-w-0">
-                <p className="truncate text-lg font-bold leading-tight">ระบบขอยืมเงิน</p>
+                <p className="truncate text-lg font-bold leading-tight">{tenant ? tenant.name : "ระบบขอยืมเงิน"}</p>
                 <p className="truncate text-sm text-teal-50/90">
                   {user.username} · {ROLE_LABEL[user.role]}
                 </p>
