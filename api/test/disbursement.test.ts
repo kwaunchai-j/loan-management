@@ -5,6 +5,7 @@ import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { PrismaClient } from "@prisma/client";
 import { buildApp } from "../src/app.js";
+import { PDPA_VERSION } from "../src/auth/pdpa.js";
 import { bangkokToday, formatDateOnly } from "../src/lib/dates.js";
 import { hashPassword } from "../src/lib/password.js";
 import { RELAXED_LOGIN_LIMITS, TEST_FIELD_KEY, TEST_IMPORT_STORAGE, TEST_SLIP_STORAGE } from "./helpers.js";
@@ -93,7 +94,7 @@ describe.skipIf(!dbUp)("disbursement (PostgreSQL)", () => {
       userIds.push((await prisma.user.create({ data: { username: name(u), role, ...base } })).id);
     }
     borrowerId = (
-      await prisma.borrower.create({ data: { userId: userIds[1]!, fullName: `${marker} b`, pdpaAcceptedAt: new Date() } })
+      await prisma.borrower.create({ data: { userId: userIds[1]!, fullName: `${marker} b`, pdpaAcceptedAt: new Date(), pdpaVersion: PDPA_VERSION } })
     ).id;
 
     server = buildApp({

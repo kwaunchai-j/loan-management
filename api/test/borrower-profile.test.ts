@@ -4,6 +4,7 @@ import type { AddressInfo } from "node:net";
 import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "../src/app.js";
+import { PDPA_VERSION } from "../src/auth/pdpa.js";
 import { FieldCipher } from "../src/lib/field-crypto.js";
 import { hashPassword } from "../src/lib/password.js";
 import { bangkokToday, formatDateOnly } from "../src/lib/dates.js";
@@ -64,7 +65,7 @@ describe.skipIf(!dbUp)("the borrower fills in their own details (PostgreSQL)", (
         ...(data.bankAccountNo
           ? { nationalId: cipher.encrypt(TEST_NATIONAL_ID), idCardFileKey: `${"a".repeat(32)}.jpg`, realNameConfirmedAt: new Date() }
           : {}),
-        pdpaAcceptedAt: data.pdpa === false ? null : new Date(),
+        pdpaAcceptedAt: data.pdpa === false ? null : new Date(), pdpaVersion: PDPA_VERSION,
       },
     });
     borrowerIds[key] = b.id;
@@ -363,7 +364,7 @@ describe.skipIf(!dbUp)("the borrower fills in their own details (PostgreSQL)", (
       // the old session ends with the old password: sign in again with the new one
       const again = await fetch(`${base}/auth/login`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ username, password: "my-new-password-77" }) });
       cookies.journey = again.headers.getSetCookie().find((c) => c.startsWith("loan_session="))!.split(";")[0]!;
-      await prisma.borrower.update({ where: { id: borrower.id }, data: { pdpaAcceptedAt: new Date(), pdpaVersion: "test" } }); // the PDPA step (tested in pdpa.test.ts)
+      await prisma.borrower.update({ where: { id: borrower.id }, data: { pdpaAcceptedAt: new Date(), pdpaVersion: PDPA_VERSION } }); // the PDPA step (tested in pdpa.test.ts)
 
       expect((await requestLoan("journey")).status).toBe(403); // details first
       expect((await patch("journey", FULL)).status).toBe(200);

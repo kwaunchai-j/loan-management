@@ -8,6 +8,7 @@ import { randomBytes } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { PrismaClient } from "@prisma/client";
 import { buildApp } from "../src/app.js";
+import { PDPA_VERSION } from "../src/auth/pdpa.js";
 import { hashPassword } from "../src/lib/password.js";
 import {
   detectSlipType,
@@ -152,7 +153,7 @@ describe.skipIf(!dbUp)("slip upload and download (PostgreSQL)", () => {
     const base = { passwordHash, mustChangePassword: false };
     await prisma.user.create({ data: { username: name("admin"), role: "ADMIN", ...base } });
     const bu = await prisma.user.create({ data: { username: name("borrower"), role: "BORROWER", ...base } });
-    await prisma.borrower.create({ data: { userId: bu.id, fullName: `${marker} b`, pdpaAcceptedAt: new Date() } });
+    await prisma.borrower.create({ data: { userId: bu.id, fullName: `${marker} b`, pdpaAcceptedAt: new Date(), pdpaVersion: PDPA_VERSION } });
 
     const main = await listen();
     server = main.server;

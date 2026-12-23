@@ -5,6 +5,7 @@ import { SESSION_COOKIE, parseCookies } from "../lib/cookie.js";
 import { passwordVersion, verifySession } from "../lib/session.js";
 import { asyncHandler, sendError } from "../http.js";
 import { isProfileComplete } from "../lib/borrower-fields.js";
+import { hasAcceptedCurrentTerms } from "./pdpa.js";
 
 /** lib:authz — the authenticated principal, always reloaded from the database. */
 export interface AuthUser {
@@ -14,8 +15,8 @@ export interface AuthUser {
   mustChangePassword: boolean;
   /** Set for BORROWER accounts; borrower-facing endpoints must filter by this, never by client input. */
   borrowerId: string | null;
-  /** When the borrower accepted the PDPA terms; null until then (always null for ADMIN). */
-  pdpaAcceptedAt: Date | null;
+  /** BORROWER only: has accepted the CURRENT version of the PDPA terms (always false for ADMIN). */
+  pdpaAccepted: boolean;
   /**
    * BORROWER only: real name confirmed, national ID number, ID-card photo, phone, bank and account number are all in
    * (CR-5/CR-6/CR-8). While false the borrower may use nothing but their profile page, so the lender always knows who
@@ -40,7 +41,7 @@ export interface AuthMiddleware {
   authorize: (...roles: Role[]) => RequestHandler;
   /**
    * Guard for EVERY borrower-facing endpoint (DES-002): a BORROWER with a borrower profile who has
-   * accepted the PDPA terms AND filled in phone, bank and account number. Others get 403
+   * accepted the current PDPA terms AND filled in phone, bank and account number. Others get 403
    * (PDPA_REQUIRED until accepted, then PROFILE_REQUIRED until the details are in).
    */
   authorizeBorrower: RequestHandler;
@@ -68,6 +69,7 @@ export function createAuthMiddleware(deps: { prisma: Db; sessionSecret: string }
               select: {
                 id: true,
                 pdpaAcceptedAt: true,
+                pdpaVersion: true,
                 phone: true,
                 bankName: true,
                 bankAccountNo: true,
@@ -88,7 +90,7 @@ export function createAuthMiddleware(deps: { prisma: Db; sessionSecret: string }
       role: user.role,
       mustChangePassword: user.mustChangePassword,
       borrowerId: user.borrower?.id ?? null,
-      pdpaAcceptedAt: user.borrower?.pdpaAcceptedAt ?? null,
+      pdpaAccepted: user.borrower ? hasAcceptedCurrentTerms(user.borrower) : false,
       profileComplete: user.borrower ? isProfileComplete(user.borrower) : false,
     };
     next();
@@ -120,7 +122,7 @@ export function createAuthMiddleware(deps: { prisma: Db; sessionSecret: string }
         if (!user.borrowerId) {
           return sendError(res, 403, "NO_BORROWER_PROFILE", "บัญชีนี้ยังไม่ได้ผูกกับข้อมูลผู้ยืม");
         }
-        if (requirePdpa && !user.pdpaAcceptedAt) {
+        if (requirePdpa && !user.pdpaAccepted) {
           return sendError(
             res,
             403,

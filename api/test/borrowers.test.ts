@@ -5,6 +5,7 @@ import type { AddressInfo } from "node:net";
 import { PrismaClient } from "@prisma/client";
 import { RELAXED_LOGIN_LIMITS, TEST_FIELD_KEY, TEST_IMPORT_STORAGE, TEST_SLIP_STORAGE, completeProfile } from "./helpers.js";
 import { buildApp } from "../src/app.js";
+import { PDPA_VERSION } from "../src/auth/pdpa.js";
 import { forbidClientBorrowerId, sessionBorrowerId } from "../src/auth/borrower-scope.js";
 import { hashPassword } from "../src/lib/password.js";
 
@@ -69,7 +70,7 @@ describe.skipIf(!dbUp)("admin borrower management (PostgreSQL)", () => {
     adminId = admin.id;
     const borrowerUser = await prisma.user.create({ data: { username: name("self"), role: "BORROWER", ...base } });
     const own = await prisma.borrower.create({
-      data: { userId: borrowerUser.id, fullName: `${marker} self`, ...completeProfile(), pdpaAcceptedAt: new Date() },
+      data: { userId: borrowerUser.id, fullName: `${marker} self`, ...completeProfile(), pdpaAcceptedAt: new Date(), pdpaVersion: PDPA_VERSION },
     });
     ownBorrowerId = own.id;
 

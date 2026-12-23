@@ -5,6 +5,7 @@ import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { PrismaClient } from "@prisma/client";
 import { buildApp } from "../src/app.js";
+import { PDPA_VERSION } from "../src/auth/pdpa.js";
 import { bangkokToday, formatDateOnly } from "../src/lib/dates.js";
 import { simulateContract } from "../src/lib/late-fee.js";
 import { hashPassword } from "../src/lib/password.js";
@@ -143,7 +144,7 @@ describe.skipIf(!dbUp)("payments, late fees, edits, deletes and queries (Postgre
     for (const [u, role] of [["admin", "ADMIN"], ["borrower", "BORROWER"]] as const) {
       userIds.push((await prisma.user.create({ data: { username: name(u), role, ...base } })).id);
     }
-    borrowerId = (await prisma.borrower.create({ data: { userId: userIds[1]!, fullName: `${marker} Somchai`, pdpaAcceptedAt: new Date() } })).id;
+    borrowerId = (await prisma.borrower.create({ data: { userId: userIds[1]!, fullName: `${marker} Somchai`, pdpaAcceptedAt: new Date(), pdpaVersion: PDPA_VERSION } })).id;
 
     server = buildApp({
       prisma,

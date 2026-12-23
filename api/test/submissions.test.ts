@@ -4,6 +4,7 @@ import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { PrismaClient } from "@prisma/client";
 import { buildApp } from "../src/app.js";
+import { PDPA_VERSION } from "../src/auth/pdpa.js";
 import { bangkokToday, formatDateOnly } from "../src/lib/dates.js";
 import { hashPassword } from "../src/lib/password.js";
 import { MAX_PENDING_PER_BORROWER } from "../src/loans/submissions.js";
@@ -75,7 +76,7 @@ describe.skipIf(!dbUp)("borrower payment slips (CR-1, PostgreSQL)", () => {
         userId: user.id,
         fullName: `${marker} ${label}`,
         ...completeProfile(),
-        ...(o.pdpa === false ? {} : { pdpaAcceptedAt: new Date(), pdpaVersion: "1" }),
+        ...(o.pdpa === false ? {} : { pdpaAcceptedAt: new Date(), pdpaVersion: PDPA_VERSION }),
       },
     });
     ids[label] = bw.id;

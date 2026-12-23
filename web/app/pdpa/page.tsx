@@ -51,7 +51,11 @@ function PdpaConsent() {
   return (
     <main className="mx-auto min-h-screen max-w-2xl space-y-4 p-4 py-8">
       <h1 className="text-2xl font-bold text-teal-800">{PDPA_TITLE}</h1>
-      <p className="text-slate-700">กรุณาอ่านและยอมรับเงื่อนไขต่อไปนี้ก่อนใช้งานระบบ</p>
+      <p className="text-slate-700">
+        {status.data?.acceptedAt && !status.data.accepted
+          ? "เงื่อนไขมีการปรับปรุง กรุณาอ่านและยอมรับฉบับใหม่ก่อนใช้งานต่อ"
+          : "กรุณาอ่านและยอมรับเงื่อนไขต่อไปนี้ก่อนใช้งานระบบ"}
+      </p>
 
       {status.loading && <Spinner />}
       {status.error && <Alert kind="error">{status.error}</Alert>}

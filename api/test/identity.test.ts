@@ -4,6 +4,7 @@ import type { AddressInfo } from "node:net";
 import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "../src/app.js";
+import { PDPA_VERSION } from "../src/auth/pdpa.js";
 import { FieldCipher } from "../src/lib/field-crypto.js";
 import { hashPassword } from "../src/lib/password.js";
 import {
@@ -108,7 +109,7 @@ describe.skipIf(!dbUp)("identity: national ID, ID-card photo and real name (Post
       data: {
         userId: user.id,
         fullName: options.name ?? `${marker} ${key}`,
-        pdpaAcceptedAt: new Date(),
+        pdpaAcceptedAt: new Date(), pdpaVersion: PDPA_VERSION,
         ...(options.contact === false ? {} : { phone: "081-234-5678", bankName: "ธนาคารทดสอบ", bankAccountNo: cipher.encrypt("123-4-56789-0") }),
       },
     });

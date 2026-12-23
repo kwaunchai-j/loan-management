@@ -24,7 +24,7 @@ export function setUnauthorizedHandler(fn: (() => void) | null): void {
   unauthorizedHandler = fn;
 }
 
-/** The session store registers itself here so "your details are needed" (403 PROFILE_REQUIRED) re-reads who we are. */
+/** The session store registers itself here so "something is needed first" (403 PROFILE_REQUIRED or PDPA_REQUIRED) re-reads who we are. */
 export function setProfileRequiredHandler(fn: (() => void) | null): void {
   profileRequiredHandler = fn;
 }
@@ -71,7 +71,7 @@ export async function apiFetch<T = void>(path: string, options: ApiOptions<T> = 
       /* not JSON: keep the generic message */
     }
     if (res.status === 401 && code === "UNAUTHENTICATED") unauthorizedHandler?.();
-    if (res.status === 403 && code === "PROFILE_REQUIRED") profileRequiredHandler?.();
+    if (res.status === 403 && (code === "PROFILE_REQUIRED" || code === "PDPA_REQUIRED")) profileRequiredHandler?.();
     throw new ApiError(res.status, code, message);
   }
 
