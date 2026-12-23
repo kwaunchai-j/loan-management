@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { BrandMark } from "@/components/AppShell";
 import { Gate } from "@/components/Gate";
 import { Alert, Button, Card, PasswordField, TextField } from "@/components/ui";
@@ -9,6 +9,7 @@ import { destinationFor } from "@/lib/access";
 import { errorMessage } from "@/lib/api";
 import { useSession } from "@/lib/session-store";
 import { rememberedTenantCode, useTenant } from "@/lib/tenant-store";
+import { EXPIRED_MESSAGE } from "@/lib/tenants";
 
 export default function LoginPage() {
   return (
@@ -22,18 +23,15 @@ function LoginForm() {
   const router = useRouter();
   const login = useSession((s) => s.login);
   const tenants = useTenant();
-  const [tenantCode, setTenantCode] = useState("");
+  // multi-tenant deployments ask for the shop first; the code is prefilled from the last visit on this device
+  const [tenantCode, setTenantCode] = useState(() => rememberedTenantCode(tenants.tenant));
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  // multi-tenant deployments ask for the shop first; the code is prefilled from the last visit on this device
-  useEffect(() => {
-    if (tenants.status === "loading") void tenants.load();
-    else if (tenants.multi) setTenantCode((c) => c || rememberedTenantCode(tenants.tenant));
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once the shop status is known
-  }, [tenants.status, tenants.multi]);
+  // the shop this browser is on, as long as the typed code is still that shop's
+  const chosen = tenants.tenant && tenants.tenant.code === tenantCode.trim().toLowerCase() ? tenants.tenant : null;
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -66,8 +64,9 @@ function LoginForm() {
       <div className="flex flex-col items-center text-center">
         <BrandMark className="h-16 w-16 text-3xl" />
         <h1 className="mt-4 text-3xl font-bold tracking-tight text-teal-900">ระบบขอยืมเงิน</h1>
-        <p className="mt-1 text-slate-600">เข้าสู่ระบบ</p>
+        <p className="mt-1 text-slate-600">{chosen ? `เข้าสู่ระบบ · ${chosen.name}` : "เข้าสู่ระบบ"}</p>
       </div>
+      {chosen?.expired && <Alert kind="error">{EXPIRED_MESSAGE}</Alert>}
       <Card>
         <form onSubmit={(e) => void submit(e)} className="space-y-4" noValidate>
           {error && <Alert kind="error">{error}</Alert>}

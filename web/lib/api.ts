@@ -18,6 +18,7 @@ export class ApiError extends Error {
 
 let unauthorizedHandler: (() => void) | null = null;
 let profileRequiredHandler: (() => void) | null = null;
+let tenantExpiredHandler: (() => void) | null = null;
 
 /** The session store registers itself here so a 401 anywhere sends the user back to the login page. */
 export function setUnauthorizedHandler(fn: (() => void) | null): void {
@@ -27,6 +28,11 @@ export function setUnauthorizedHandler(fn: (() => void) | null): void {
 /** The session store registers itself here so "something is needed first" (403 PROFILE_REQUIRED or PDPA_REQUIRED) re-reads who we are. */
 export function setProfileRequiredHandler(fn: (() => void) | null): void {
   profileRequiredHandler = fn;
+}
+
+/** The session store registers itself here so "this shop's rent has ended" (403 TENANT_EXPIRED) goes back to the login page. */
+export function setTenantExpiredHandler(fn: (() => void) | null): void {
+  tenantExpiredHandler = fn;
 }
 
 export const NETWORK_MESSAGE = "เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองใหม่";
@@ -71,6 +77,7 @@ export async function apiFetch<T = void>(path: string, options: ApiOptions<T> = 
       /* not JSON: keep the generic message */
     }
     if (res.status === 401 && code === "UNAUTHENTICATED") unauthorizedHandler?.();
+    if (res.status === 403 && code === "TENANT_EXPIRED") tenantExpiredHandler?.();
     if (res.status === 403 && (code === "PROFILE_REQUIRED" || code === "PDPA_REQUIRED")) profileRequiredHandler?.();
     throw new ApiError(res.status, code, message);
   }

@@ -7,7 +7,7 @@ import { ApiError, NETWORK_MESSAGE } from "./api";
  * `multi` is false and the login page shows no shop field. The shop lives in an httpOnly cookie set by
  * POST /tenant; the page only learns its code and name.
  */
-const tenantSchema = z.object({ code: z.string(), name: z.string(), expiresAt: z.string().nullable().optional() });
+const tenantSchema = z.object({ code: z.string(), name: z.string(), expiresAt: z.string().nullable().optional(), expired: z.boolean().optional() });
 const statusSchema = z.object({ multi: z.boolean(), tenant: tenantSchema.nullable() });
 const selectSchema = z.object({ tenant: tenantSchema });
 
@@ -17,7 +17,7 @@ export type TenantInfo = z.infer<typeof tenantSchema>;
 export const LAST_TENANT_KEY = "loan_tenant_code";
 
 interface TenantState {
-  status: "loading" | "ready";
+  status: "loading" | "ready" | "error";
   multi: boolean;
   tenant: TenantInfo | null;
   load: () => Promise<void>;
@@ -57,8 +57,9 @@ export const useTenant = create<TenantState>((set) => ({
       const { multi, tenant } = await call("/tenant", statusSchema);
       set({ status: "ready", multi, tenant });
     } catch {
-      // an old deployment without /tenant, or no network: behave as a single-tenant app
-      set({ status: "ready", multi: false, tenant: null });
+      // Guessing "single tenant" would hide the shop field and make login impossible: say so and let the user retry.
+      // What is already known stays.
+      set((s) => (s.status === "ready" ? s : { status: "error" }));
     }
   },
 

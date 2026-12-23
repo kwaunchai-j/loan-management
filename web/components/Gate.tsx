@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
 import { resolveAccess, type Need } from "@/lib/access";
 import { useSession } from "@/lib/session-store";
+import { useTenant } from "@/lib/tenant-store";
 import { Button, Spinner } from "./ui";
 
 /**
@@ -20,6 +21,13 @@ export function Gate({ need, children }: { need: Need; children: ReactNode }) {
     if (status === "loading") void load();
   }, [status, load]);
 
+  // and which shop this browser is on (multi-tenant): pages need it even when opened directly, not through login
+  const shop = useTenant((s) => s.status);
+  const loadShop = useTenant((s) => s.load);
+  useEffect(() => {
+    if (shop === "loading") void loadShop();
+  }, [shop, loadShop]);
+
   const access = status === "anonymous" || status === "authenticated" ? resolveAccess(user, need) : null;
   const redirect = access && !access.allowed ? access.redirect : null;
 
@@ -27,12 +35,19 @@ export function Gate({ need, children }: { need: Need; children: ReactNode }) {
     if (redirect) router.replace(redirect);
   }, [redirect, router]);
 
-  if (status === "loading") return <Spinner />;
-  if (status === "error") {
+  if (status === "loading" || shop === "loading") return <Spinner />;
+  if (status === "error" || shop === "error") {
     return (
       <div className="mx-auto max-w-md space-y-4 p-6 text-center">
         <p className="text-slate-800">เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองใหม่</p>
-        <Button onClick={() => void load()}>ลองใหม่</Button>
+        <Button
+          onClick={() => {
+            if (status === "error") void load();
+            if (shop === "error") void loadShop();
+          }}
+        >
+          ลองใหม่
+        </Button>
       </div>
     );
   }

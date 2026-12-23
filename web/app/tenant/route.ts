@@ -22,7 +22,7 @@ import {
 export const dynamic = "force-dynamic";
 
 function publicView(tenant: Tenant) {
-  return { code: tenant.code, name: tenant.name, expiresAt: tenant.expiresAt ?? null };
+  return { code: tenant.code, name: tenant.name, expiresAt: tenant.expiresAt ?? null, expired: !isTenantActive(tenant) };
 }
 
 export function GET(request: NextRequest) {
@@ -37,6 +37,10 @@ export async function POST(request: NextRequest) {
   const register = loadTenants();
   if (!register) {
     return NextResponse.json({ error: { code: "SINGLE_TENANT", message: "ระบบนี้ไม่ได้แยกร้าน" } }, { status: 400 });
+  }
+  // a cross-site <form> cannot send this content type, and a cross-site fetch that does is stopped by the preflight
+  if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
+    return NextResponse.json({ error: { code: "UNSUPPORTED_MEDIA_TYPE", message: "คำขอไม่ถูกต้อง" } }, { status: 415 });
   }
   let body: unknown;
   try {

@@ -220,7 +220,9 @@ describe("change-password page", () => {
     await user.click(screen.getByRole("button", { name: "บันทึกรหัสผ่านใหม่" }));
     expect(await screen.findByText("รหัสผ่านต้องยาวอย่างน้อย 10 ตัวอักษร")).toBeInTheDocument();
     expect(screen.getByText("รหัสผ่านยืนยันไม่ตรงกัน")).toBeInTheDocument();
-    expect((globalThis.fetch as unknown as { mock: { calls: unknown[] } }).mock.calls).toHaveLength(1); // only /auth/me
+    // only the page load asked the API anything (/tenant is the web server itself)
+    const asked = (globalThis.fetch as unknown as { mock: { calls: unknown[][] } }).mock.calls.filter((c) => String(c[0]).startsWith("/api/"));
+    expect(asked).toHaveLength(1);
   });
 
   it("refuses the same password as before", async () => {

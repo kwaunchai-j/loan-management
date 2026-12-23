@@ -4,8 +4,10 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { menuFor, ROLE_LABEL } from "@/lib/access";
+import { longDay } from "@/lib/calendar";
 import { useSession } from "@/lib/session-store";
-import { useTenant } from "@/lib/tenant-store";
+import { daysLeft, useTenant } from "@/lib/tenant-store";
+import { todayInBangkok } from "@/lib/tenants";
 import { Icon, type IconName } from "./ui";
 
 /** One small icon per menu entry (decorative; the label is the real name). */
@@ -50,6 +52,8 @@ export function AppShell({ children, wide = false }: { children: ReactNode; wide
   const all = menuFor(user.role);
   // a borrower who still has to fill in their details can open nothing else (CR-6): do not offer what would only bounce back
   const items = user.role === "BORROWER" && user.profileComplete !== true ? all.filter((i) => i.href === "/me/profile") : all;
+  // only the lender rents the system; borrowers are not told about it
+  const rentDaysLeft = user.role === "ADMIN" ? daysLeft(tenant, todayInBangkok()) : null;
   const active = (href: string) => (href === "/admin" || href === "/me" ? pathname === href : pathname.startsWith(href));
   const width = wide ? "max-w-5xl" : "max-w-3xl";
 
@@ -76,6 +80,11 @@ export function AppShell({ children, wide = false }: { children: ReactNode; wide
                 <p className="truncate text-sm text-teal-50/90">
                   {user.username} · {ROLE_LABEL[user.role]}
                 </p>
+                {rentDaysLeft !== null && (
+                  <p className="truncate text-sm text-teal-50/90">
+                    ใช้งานได้ถึง {longDay(tenant!.expiresAt!)} ({rentDaysLeft === 0 ? "วันสุดท้าย" : `เหลืออีก ${rentDaysLeft} วัน`})
+                  </p>
+                )}
               </div>
             </div>
             <button

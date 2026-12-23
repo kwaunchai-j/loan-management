@@ -1,6 +1,7 @@
 import { create } from "zustand";
-import { ApiError, apiFetch, setProfileRequiredHandler, setUnauthorizedHandler } from "./api";
+import { ApiError, apiFetch, setProfileRequiredHandler, setTenantExpiredHandler, setUnauthorizedHandler } from "./api";
 import { loginResponseSchema, meResponseSchema, pdpaStatusSchema, type SessionUser } from "./schemas";
+import { useTenant } from "./tenant-store";
 
 /**
  * Who is logged in, as the API says. The browser holds no token (the cookie is httpOnly): the
@@ -28,7 +29,7 @@ export const useSession = create<SessionState>((set, get) => ({
       const { user } = await apiFetch("/auth/me", { schema: meResponseSchema });
       set({ status: "authenticated", user });
     } catch (err) {
-      if (err instanceof ApiError && err.status === 401) set({ status: "anonymous", user: null });
+      if (err instanceof ApiError && (err.status === 401 || err.code === "TENANT_EXPIRED")) set({ status: "anonymous", user: null });
       else set({ status: "error", user: null });
     }
   },
@@ -72,6 +73,12 @@ export const useSession = create<SessionState>((set, get) => ({
 
 // A 401 from any call means the session is gone: forget it, and the page guards send the user to /login.
 setUnauthorizedHandler(() => useSession.setState({ status: "anonymous", user: null }));
+
+// The shop's rent ended: the same, and ask about the shop again so the login page can say why.
+setTenantExpiredHandler(() => {
+  useSession.setState({ status: "anonymous", user: null });
+  void useTenant.getState().load();
+});
 
 // A 403 PROFILE_REQUIRED (the lender cleared this borrower's details meanwhile) or PDPA_REQUIRED (the terms got a new
 // version meanwhile): ask who we are again, and the page guards send the borrower to the right page.

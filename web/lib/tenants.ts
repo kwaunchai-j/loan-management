@@ -49,7 +49,8 @@ export function normalizeTenantCode(input: unknown): string | null {
 
 /**
  * Parses TENANTS. Returns null when it is not set (single-tenant mode) and throws on anything malformed, so a
- * typo in the register stops the deployment instead of sending people to the wrong API.
+ * typo in the register makes every /api request fail instead of sending people to the wrong API. It is read when a
+ * request arrives, not at build time: check the site after changing it (MULTI-TENANT.md).
  */
 export function parseTenants(json: string | undefined): TenantRegister | null {
   if (json === undefined || json.trim() === "") return null;
